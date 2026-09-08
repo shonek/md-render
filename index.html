@@ -678,6 +678,18 @@
           if (rewritten) return origLink(rewritten, title, text);
           return origLink(href, title, text);
         };
+
+        // 本地图片：markdown 里写 ./x.png / x.png / ../sub/y.png，渲染后 <img src>
+        // 相对 docs/index.html 所在目录解析（即 docs/）。但当前文档在子目录时，
+        // markdown 作者通常按"相对当前 .md"写路径——这里按 currentPath 所在目录
+        // 解析成相对 docs/ 的路径，让 <img> 不论从哪层子菜单打开都指向同一文件。
+        // 绝对 URL / data: 不动。
+        const origImage = r.image.bind(r);
+        r.image = function (href, title, text) {
+          const resolved = resolveAssetHref(href);
+          if (resolved) return origImage(resolved, title, text);
+          return origImage(href, title, text);
+        };
         return r;
       }
 
@@ -848,6 +860,35 @@
           return "#" + segs.map(encodeURIComponent).join("/");
         }
         return null;
+      }
+
+      // 本地图片/资源路径改写：markdown 里按"相对当前 .md"写的路径（如 ./x.png、
+      // ../sub/y.png），解析成相对 docs/ 根的路径，让 <img src> 相对 docs/index.html
+      // 解析时指向正确文件——不论当前文档在树中哪一层。绝对 URL / data: / 锚点
+      // 返回 null（保持原 href）。与 rewriteLinkHref 共用 resolveLinkPath，但不去
+      // .md 后缀（图片名保留扩展名），也不查 nodePaths（图片不在 MENU 树里）。
+      function resolveAssetHref(href) {
+        if (!href) return null;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//"))
+          return null;
+        const clean = href.split("#")[0].split("?")[0];
+        if (!clean) return null;
+        // resolveLinkPath 会对最后一段去 .md 后缀——图片不能去。这里自己走一遍
+        // 同样的目录解析，但保留末段原样。
+        const dir = currentPath ? currentPath.split("/").slice(0, -1) : [];
+        const parts = clean.split("/");
+        const stack = dir.slice();
+        for (let i = 0; i < parts.length; i++) {
+          const seg = parts[i];
+          if (seg === "" || seg === ".") continue;
+          if (seg === "..") {
+            stack.pop();
+            continue;
+          }
+          stack.push(seg);
+        }
+        if (!stack.length) return null;
+        return stack.map(encodeURIComponent).join("/");
       }
 
       // 找不到目标时回退到第一个叶子，保证页面始终有内容显示。
