@@ -140,6 +140,8 @@
         color: var(--sidebar-text);
         text-decoration: none;
         padding: 11px 20px;
+        /* 递进缩进：每深一级 +16px。--depth 由 buildMenuNode 写到 <li> 上。 */
+        padding-left: calc(20px + var(--depth, 0) * 16px);
         border-left: 3px solid transparent;
         font-size: 14px;
         line-height: 1.5;
@@ -163,19 +165,19 @@
       }
 
       /* ---------- multi-level menu: submenu indent + group header ---------- */
-      /* 嵌套子菜单：缩进 36px，字体略小 */
+      /* 嵌套子菜单：缩进随 --depth 递进（每级 +16px），字体略小 */
       .menu .submenu {
         list-style: none;
         padding: 0;
         margin: 0;
       }
       .menu .submenu li a {
-        padding-left: 36px;
+        /* padding-left 由 .menu li a 的 --depth calc 给出，这里只收字号 */
         font-size: 13px;
       }
       /* 分组标题：button 化，点击折叠/展开；caret 旋转作视觉指示。
-         padding-left 设为 20px，让 caret 起点与 .menu li a 的文字起点（20px）对齐；
-         name 落在 caret(10) + gap(6) = 36px 起，子菜单 padding-left: 36px 与之对齐。
+         padding-left: calc(20px + --depth*16px)，让 caret 起点与同级 .menu li a
+         文字起点对齐（同 depth）；name 落在 caret(10)+gap(6)=16px 之后。
          line-height 显式设为 1.5，与 .menu li a 一致；不靠 body 继承 1.65，
          否则 flex 容器里 caret(9px) 和 name(14px) 各自算出不同 line-box，视觉高度飘。 */
       .menu .menu-group {
@@ -184,6 +186,8 @@
         gap: 6px;
         width: 100%;
         padding: 11px 20px;
+        /* 递进缩进：与同级叶子对齐（同 depth） */
+        padding-left: calc(20px + var(--depth, 0) * 16px);
         margin: 0;
         background: transparent;
         border: none;
@@ -239,7 +243,6 @@
 
       /* ---------- markdown body ---------- */
       .markdown-body {
-        max-width: 1100px;
       }
       .markdown-body h1,
       .markdown-body h2,
@@ -560,6 +563,7 @@
         }
         .menu li a {
           padding: 8px 20px;
+          padding-left: calc(20px + var(--depth, 0) * 4px);
           border-left: none;
           border-bottom: 3px solid transparent;
         }
@@ -567,9 +571,9 @@
            只把垂直 padding 收到 8px 跟普通项保持一致；水平 padding 和 caret 一律不缩水。 */
         .menu .menu-group {
           padding: 8px 20px;
+          padding-left: calc(20px + var(--depth, 0) * 4px);
         }
         .menu .submenu li a {
-          padding-left: 24px;
           font-size: 13px;
         }
         .menu li a.active {
@@ -580,7 +584,8 @@
         .menu .submenu li a.active {
           border-bottom-color: transparent;
           border-left: 3px solid var(--sidebar-active-border);
-          padding-left: 21px;
+          /* 同级非 active 是 calc(20px+--depth*4px)；active 让出 3px 给左边框，保持文字对齐 */
+          padding-left: calc(17px + var(--depth, 0) * 4px);
         }
       }
     </style>
@@ -706,8 +711,11 @@
         ul.appendChild(noResults);
       }
 
-      function buildMenuNode(node) {
+      function buildMenuNode(node, depth = 0) {
         const li = document.createElement("li");
+        // 深度写入 CSS 变量，供 .menu li a / .menu .menu-group 的
+        // padding-left: calc(20px + var(--depth) * step) 做递进缩进。
+        li.style.setProperty("--depth", String(depth));
         if (isLeaf(node)) {
           const a = document.createElement("a");
           a.href = "#" + encodeURIComponent(node.name);
@@ -739,7 +747,7 @@
           const sub = document.createElement("ul");
           sub.className = "submenu";
           for (const child of node.children) {
-            sub.appendChild(buildMenuNode(child));
+            sub.appendChild(buildMenuNode(child, depth + 1));
           }
           li.appendChild(sub);
         }
@@ -801,7 +809,7 @@
         renderMenu();
         // renderMenu 抹掉了所有 .active，重新高亮当前 doc（即使它被搜索过滤掉）
         const raw = decodeURIComponent((location.hash || "").slice(1));
-        const current = raw || ((findFirstLeaf(MENU) || {}).name || "");
+        const current = raw || (findFirstLeaf(MENU) || {}).name || "";
         if (current) setActive(current);
 
         const ul = document.getElementById("menu");
