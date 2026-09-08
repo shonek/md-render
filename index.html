@@ -624,6 +624,12 @@
       // panzoom instances, disposed on every menu change to prevent listener leak
       const panzoomInstances = [];
 
+      // 当前渲染文档的树路径（如 "test/测试HTML"），供 markdown 内部链接改写时
+      // 解析相对路径。在 loadDoc 里 marked.parse 之前赋值。
+      let currentPath = "";
+      // 所有节点路径集合（annotatePaths 填充），供链接改写 O(1) 判断目标是否在树里。
+      let nodePaths = new Set();
+
       // -------- marked@4: intercept mermaid & plantuml fenced blocks --------
       // marked@4 signature is positional: (code, lang, escaped). v15+ uses a token
       // object and would silently no-op our override. Pinned marked@4 in <script>.
@@ -661,6 +667,16 @@
             );
           }
           return orig(code, lang);
+        };
+
+        // markdown 内部链接改写：相对链接若指向 MENU 中某节点，把 href 换成
+        // "#<path>" 走 hash 路由，而不是跳到不存在的 .md 文件。绝对 URL / 锚点 /
+        // 树外目标保持原样。currentPath 由 loadDoc 在 parse 前赋值。
+        const origLink = r.link.bind(r);
+        r.link = function (href, title, text) {
+          const rewritten = rewriteLinkHref(href);
+          if (rewritten) return origLink(rewritten, title, text);
+          return origLink(href, title, text);
         };
         return r;
       }
@@ -718,10 +734,12 @@
         li.style.setProperty("--depth", String(depth));
         if (isLeaf(node)) {
           const a = document.createElement("a");
-          a.href = "#" + encodeURIComponent(node.name);
+          const segs = node.path.split("/");
+          a.href = "#" + segs.map(encodeURIComponent).join("/");
           a.textContent = node.name;
           a.title = node.name; // 省略后 hover 展示全文
-          a.dataset.name = node.name;
+          a.dataset.path = node.path; // active 高亮按完整路径匹配
+          a.dataset.name = node.name; // 搜索过滤仍按名匹配
           li.appendChild(a);
         } else {
           // 分组节点：button 化的标题，点击切换 .collapsed
@@ -758,14 +776,76 @@
         return !node.children || node.children.length === 0;
       }
 
-      // 在树里按 name 找节点（DFS）。hash 路由只携带 name，所以这里是按名定位的唯一入口。
-      function findNode(nodes, name) {
+      // 在树里按路径段找节点。hash 路由携带完整路径（如 "test/测试HTML"），
+      // 逐段匹配 name，避免同名节点在不同子目录下歧义。
+      function findNodeByPath(nodes, segs) {
+        if (!segs.length) return null;
         for (const node of nodes) {
-          if (node.name === name) return node;
-          if (!isLeaf(node)) {
-            const found = findNode(node.children, name);
-            if (found) return found;
+          if (node.name === segs[0]) {
+            if (segs.length === 1) return node;
+            if (!isLeaf(node))
+              return findNodeByPath(node.children, segs.slice(1));
+            return null;
           }
+        }
+        return null;
+      }
+
+      // 把 location.hash 解析成路径段数组：#test/测试HTML → ["test","测试HTML"]。
+      // 单段 hash（如 #物理ER图）也兼容，回退成 ["物理ER图"]。
+      function parseHash(hash) {
+        const raw = (hash || "").slice(1);
+        if (!raw) return [];
+        try {
+          return raw.split("/").map(decodeURIComponent);
+        } catch (_) {
+          return [];
+        }
+      }
+
+      // 给整棵树每个节点打上 path（祖先 name 用 / 拼接），并收集到 nodePaths。
+      // 必须在 setupMarked 之前调用——link 改写要用 nodePaths 判断目标是否存在。
+      function annotatePaths(nodes, parent) {
+        const parentSegs = parent || [];
+        for (const n of nodes) {
+          const segs = parentSegs.concat([n.name]);
+          n.path = segs.join("/");
+          nodePaths.add(n.path);
+          if (n.children && n.children.length) annotatePaths(n.children, segs);
+        }
+      }
+
+      // 把 markdown 内部相对链接解析成树路径段。currentPath 是当前文档的路径，
+      // 先取其所在目录，再按 ./ .. 逐段消解；最后一段去掉 .md 后缀。
+      function resolveLinkPath(href, curPath) {
+        const dir = curPath ? curPath.split("/").slice(0, -1) : [];
+        const parts = href.split("/");
+        const stack = dir.slice();
+        for (let i = 0; i < parts.length; i++) {
+          let seg = parts[i];
+          if (i === parts.length - 1) seg = seg.replace(/\.md$/i, "");
+          if (seg === "" || seg === ".") continue;
+          if (seg === "..") {
+            stack.pop();
+            continue;
+          }
+          stack.push(seg);
+        }
+        return stack;
+      }
+
+      // markdown 链接改写：相对链接若解析到树中某节点，返回 "#<path>" 走 hash 路由；
+      // 绝对 URL / 锚点 / 树外目标返回 null（保持原 href）。
+      function rewriteLinkHref(href) {
+        if (!href) return null;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//"))
+          return null;
+        const clean = href.split("#")[0].split("?")[0];
+        if (!clean) return null; // 纯锚点
+        const segs = resolveLinkPath(clean, currentPath);
+        if (!segs.length) return null;
+        if (nodePaths.has(segs.join("/"))) {
+          return "#" + segs.map(encodeURIComponent).join("/");
         }
         return null;
       }
@@ -808,8 +888,11 @@
         const q = (query || "").trim().toLowerCase();
         renderMenu();
         // renderMenu 抹掉了所有 .active，重新高亮当前 doc（即使它被搜索过滤掉）
-        const raw = decodeURIComponent((location.hash || "").slice(1));
-        const current = raw || (findFirstLeaf(MENU) || {}).name || "";
+        const segs = parseHash(location.hash);
+        const found = segs.length ? findNodeByPath(MENU, segs) : null;
+        const current = found
+          ? found.path
+          : (findFirstLeaf(MENU) || {}).path || "";
         if (current) setActive(current);
 
         const ul = document.getElementById("menu");
@@ -859,34 +942,35 @@
         return matches;
       }
 
-      function setActive(name) {
+      function setActive(path) {
         document.querySelectorAll("#menu a").forEach((a) => {
-          a.classList.toggle("active", a.dataset.name === name);
+          a.classList.toggle("active", a.dataset.path === path);
         });
       }
 
       function route() {
-        const raw = decodeURIComponent((location.hash || "").slice(1));
-        const found = raw ? findNode(MENU, raw) : null;
+        const segs = parseHash(location.hash);
+        const found = segs.length ? findNodeByPath(MENU, segs) : null;
         const target = found || findFirstLeaf(MENU);
         if (!target) return;
-        setActive(target.name);
+        setActive(target.path);
         expandActiveAncestors();
-        loadDoc(target.name);
+        loadDoc(target);
       }
 
       // -------- load + render markdown --------
-      // 不再走 fetch：从 MENU 树里按 name 找到节点，直接用 node.content 渲染。
-      // 找不到节点（hash 拼错/失效）→ emptyState；节点存在但 content 为空 → 空态提示。
-      async function loadDoc(name) {
+      // 直接拿节点渲染 node.content。找不到节点（hash 拼错/失效）→ emptyState；
+      // 节点存在但 content 为空（分组节点）→ 空态提示。
+      // currentPath 在 parse 前赋值，供 renderer.link 改写相对链接时解析。
+      async function loadDoc(node) {
         destroyPanzooms();
         const content = document.getElementById("content");
 
-        const node = findNode(MENU, name);
         if (!node) {
-          content.innerHTML = emptyState(name, new Error("菜单中找不到该节点"));
+          content.innerHTML = emptyState("", new Error("菜单中找不到该节点"));
           return;
         }
+        currentPath = node.path || "";
         if (!node.content) {
           content.innerHTML = '<div class="empty"><p>该节点暂无内容</p></div>';
           return;
@@ -906,7 +990,7 @@
             content.insertBefore(note, content.firstChild);
           } */
         } catch (err) {
-          content.innerHTML = emptyState(name, err);
+          content.innerHTML = emptyState(node.name, err);
         }
       }
 
@@ -1178,6 +1262,7 @@
       // time boot() runs, marked/mermaid/plantumlEncoder/panzoom are guaranteed to
       // be defined globals.
       function boot() {
+        annotatePaths(MENU); // 先给每个节点打 path，setupMarked 的 link 改写要用
         setupMarked();
         initMermaid();
         renderMenu();
