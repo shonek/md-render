@@ -6,10 +6,13 @@
 > **分析来源**：codegraph（`E:\OMSCODE\oms-ship-notice`）
 > **生成时间**：2026-09-03
 > **输出路径**：`逆向知识库/API序列图/oms-ship-notice/shipment-notice-save.md`
+> [物理ER图](../../物理ER图.md)
 
 ## 一、API 时序总体概览
 
 `POST /shipment-notice/save` 是发货通知单「添加」接口，接收 `ShipmentNoticeSaveRequest`，返回 `R<ShipmentNoticeResponse>`。接口为**纯同步流程**，无 AFTER_COMMIT 异步分发：
+
+![图片](../zujianzixun.png)
 
 - **同步主路径**：Controller 将请求转为 `ShipmentNoticeSaveDTO` 后调用 `ShipmentNoticeApplicationService.save`（`@Transactional(rollbackFor = Exception.class)`）。`save` 先通过 `deliveryFeignClient` 查询履约订单（补全交付订单/客户/账套等字段），再通过 `masterDataFeignClient` 生成流水号，然后委托 `doSave` 完成头/行落库与发货数量功率校验。
 - **事务范围**：`save` 整体 `@Transactional`，覆盖履约订单查询、流水号生成、头表插入、发货通知-组件订单关联关系插入、行表批量插入、发货数量与功率校验；事务内含对 `oms-deliv-order`（`DeliveryFeignClient`）与主数据（`MasterDataFeignClient`）的远程调用。

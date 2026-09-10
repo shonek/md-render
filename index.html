@@ -70,7 +70,7 @@
       }
 
       .sidebar {
-        width: 260px;
+        width: var(--sidebar-w, 260px);
         background: var(--sidebar-bg);
         color: var(--sidebar-text);
         position: fixed;
@@ -78,6 +78,23 @@
         padding: 20px 0;
         overflow-y: auto;
         z-index: 10;
+      }
+
+      /* draggable resizer between sidebar and main */
+      .sidebar-resizer {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: var(--sidebar-w, 260px);
+        width: 5px;
+        cursor: col-resize;
+        background: transparent;
+        z-index: 11;
+        transition: background 0.15s;
+      }
+      .sidebar-resizer:hover,
+      .sidebar-resizer.dragging {
+        background: var(--sidebar-active-border);
       }
       .sidebar h1 {
         font-size: 18px;
@@ -235,10 +252,10 @@
       }
 
       .main {
-        margin-left: 260px;
+        margin-left: var(--sidebar-w, 260px);
         flex: 1;
         padding: 32px 48px 80px;
-        max-width: calc(100% - 260px);
+        max-width: calc(100% - var(--sidebar-w, 260px));
       }
 
       /* ---------- markdown body ---------- */
@@ -552,6 +569,9 @@
           inset: auto;
           padding: 12px 0;
         }
+        .sidebar-resizer {
+          display: none;
+        }
         .main {
           margin-left: 0;
           max-width: 100%;
@@ -606,6 +626,7 @@
         </div>
         <ul class="menu" id="menu"></ul>
       </aside>
+      <div class="sidebar-resizer" id="sidebarResizer"></div>
 
       <main class="main">
         <div id="content" class="markdown-body">
@@ -616,6 +637,35 @@
 
     <script>
       "use strict";
+
+      // -------- sidebar resize --------
+      (function () {
+        const resizer = document.getElementById("sidebarResizer");
+        const root = document.documentElement;
+        let dragging = false;
+
+        resizer.addEventListener("mousedown", function (e) {
+          dragging = true;
+          resizer.classList.add("dragging");
+          document.body.style.cursor = "col-resize";
+          document.body.style.userSelect = "none";
+          e.preventDefault();
+        });
+
+        document.addEventListener("mousemove", function (e) {
+          if (!dragging) return;
+          const w = Math.max(180, Math.min(e.clientX, window.innerWidth - 200));
+          root.style.setProperty("--sidebar-w", w + "px");
+        });
+
+        document.addEventListener("mouseup", function () {
+          if (!dragging) return;
+          dragging = false;
+          resizer.classList.remove("dragging");
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+        });
+      })();
 
       // -------- config --------
       const MENU = $MENU$; // injected by build.js
@@ -785,7 +835,7 @@
       }
 
       function isLeaf(node) {
-        return !node.children || node.children.length === 0;
+        return (!node.children || node.children.length === 0) && !!node.content;
       }
 
       // 在树里按路径段找节点。hash 路由携带完整路径（如 "test/测试HTML"），

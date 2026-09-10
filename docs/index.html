@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>OMSxitong</title>
+    <title>OMS</title>
 
     <!--
   Pinned versions only. The unpinned `marked/marked.min.js` URL currently
@@ -70,7 +70,7 @@
       }
 
       .sidebar {
-        width: 260px;
+        width: var(--sidebar-w, 260px);
         background: var(--sidebar-bg);
         color: var(--sidebar-text);
         position: fixed;
@@ -78,6 +78,23 @@
         padding: 20px 0;
         overflow-y: auto;
         z-index: 10;
+      }
+
+      /* draggable resizer between sidebar and main */
+      .sidebar-resizer {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: var(--sidebar-w, 260px);
+        width: 5px;
+        cursor: col-resize;
+        background: transparent;
+        z-index: 11;
+        transition: background 0.15s;
+      }
+      .sidebar-resizer:hover,
+      .sidebar-resizer.dragging {
+        background: var(--sidebar-active-border);
       }
       .sidebar h1 {
         font-size: 18px;
@@ -87,6 +104,48 @@
         padding: 6px 0 14px;
         border-bottom: 1px solid #374151;
         letter-spacing: 0.5px;
+      }
+      /* search input — sits between title and menu */
+      .search-box {
+        margin: 0 20px 14px;
+      }
+      .search-box input {
+        width: 100%;
+        padding: 7px 10px;
+        border-radius: 6px;
+        border: 1px solid #374151;
+        background: rgba(0, 0, 0, 0.25);
+        color: var(--sidebar-text);
+        font-size: 13px;
+        font-family: inherit;
+        outline: none;
+        transition:
+          border-color 0.12s,
+          background 0.12s;
+      }
+      .search-box input::placeholder {
+        color: var(--sidebar-text-dim);
+      }
+      .search-box input:focus {
+        border-color: var(--accent);
+        background: rgba(0, 0, 0, 0.35);
+      }
+      /* 关掉 WebKit 自带的 ✕ 按钮，统一样式 */
+      .search-box input::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        appearance: none;
+      }
+      /* no-results placeholder (rendered by renderMenu, 仅在无匹配时显示) */
+      .menu .no-results {
+        display: none;
+        padding: 11px 20px;
+        color: var(--sidebar-text-dim);
+        font-size: 13px;
+        font-style: italic;
+        list-style: none;
+      }
+      .menu.has-no-results .no-results {
+        display: block;
       }
       .menu {
         list-style: none;
@@ -98,6 +157,8 @@
         color: var(--sidebar-text);
         text-decoration: none;
         padding: 11px 20px;
+        /* 递进缩进：每深一级 +16px。--depth 由 buildMenuNode 写到 <li> 上。 */
+        padding-left: calc(20px + var(--depth, 0) * 16px);
         border-left: 3px solid transparent;
         font-size: 14px;
         line-height: 1.5;
@@ -121,19 +182,19 @@
       }
 
       /* ---------- multi-level menu: submenu indent + group header ---------- */
-      /* 嵌套子菜单：缩进 36px，字体略小 */
+      /* 嵌套子菜单：缩进随 --depth 递进（每级 +16px），字体略小 */
       .menu .submenu {
         list-style: none;
         padding: 0;
         margin: 0;
       }
       .menu .submenu li a {
-        padding-left: 36px;
+        /* padding-left 由 .menu li a 的 --depth calc 给出，这里只收字号 */
         font-size: 13px;
       }
       /* 分组标题：button 化，点击折叠/展开；caret 旋转作视觉指示。
-         padding-left 设为 20px，让 caret 起点与 .menu li a 的文字起点（20px）对齐；
-         name 落在 caret(10) + gap(6) = 36px 起，子菜单 padding-left: 36px 与之对齐。
+         padding-left: calc(20px + --depth*16px)，让 caret 起点与同级 .menu li a
+         文字起点对齐（同 depth）；name 落在 caret(10)+gap(6)=16px 之后。
          line-height 显式设为 1.5，与 .menu li a 一致；不靠 body 继承 1.65，
          否则 flex 容器里 caret(9px) 和 name(14px) 各自算出不同 line-box，视觉高度飘。 */
       .menu .menu-group {
@@ -142,6 +203,8 @@
         gap: 6px;
         width: 100%;
         padding: 11px 20px;
+        /* 递进缩进：与同级叶子对齐（同 depth） */
+        padding-left: calc(20px + var(--depth, 0) * 16px);
         margin: 0;
         background: transparent;
         border: none;
@@ -189,15 +252,14 @@
       }
 
       .main {
-        margin-left: 260px;
+        margin-left: var(--sidebar-w, 260px);
         flex: 1;
         padding: 32px 48px 80px;
-        max-width: calc(100% - 260px);
+        max-width: calc(100% - var(--sidebar-w, 260px));
       }
 
       /* ---------- markdown body ---------- */
       .markdown-body {
-        max-width: 1100px;
       }
       .markdown-body h1,
       .markdown-body h2,
@@ -507,6 +569,9 @@
           inset: auto;
           padding: 12px 0;
         }
+        .sidebar-resizer {
+          display: none;
+        }
         .main {
           margin-left: 0;
           max-width: 100%;
@@ -518,6 +583,7 @@
         }
         .menu li a {
           padding: 8px 20px;
+          padding-left: calc(20px + var(--depth, 0) * 4px);
           border-left: none;
           border-bottom: 3px solid transparent;
         }
@@ -525,9 +591,9 @@
            只把垂直 padding 收到 8px 跟普通项保持一致；水平 padding 和 caret 一律不缩水。 */
         .menu .menu-group {
           padding: 8px 20px;
+          padding-left: calc(20px + var(--depth, 0) * 4px);
         }
         .menu .submenu li a {
-          padding-left: 24px;
           font-size: 13px;
         }
         .menu li a.active {
@@ -538,7 +604,8 @@
         .menu .submenu li a.active {
           border-bottom-color: transparent;
           border-left: 3px solid var(--sidebar-active-border);
-          padding-left: 21px;
+          /* 同级非 active 是 calc(20px+--depth*4px)；active 让出 3px 给左边框，保持文字对齐 */
+          padding-left: calc(17px + var(--depth, 0) * 4px);
         }
       }
     </style>
@@ -546,9 +613,20 @@
   <body>
     <div class="layout">
       <aside class="sidebar">
-        <h1>OMSxitong</h1>
+        <h1>OMS</h1>
+        <div class="search-box">
+          <input
+            type="search"
+            id="search"
+            placeholder="搜索菜单…"
+            aria-label="搜索菜单"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
         <ul class="menu" id="menu"></ul>
       </aside>
+      <div class="sidebar-resizer" id="sidebarResizer"></div>
 
       <main class="main">
         <div id="content" class="markdown-body">
@@ -560,6 +638,35 @@
     <script>
       "use strict";
 
+      // -------- sidebar resize --------
+      (function () {
+        const resizer = document.getElementById("sidebarResizer");
+        const root = document.documentElement;
+        let dragging = false;
+
+        resizer.addEventListener("mousedown", function (e) {
+          dragging = true;
+          resizer.classList.add("dragging");
+          document.body.style.cursor = "col-resize";
+          document.body.style.userSelect = "none";
+          e.preventDefault();
+        });
+
+        document.addEventListener("mousemove", function (e) {
+          if (!dragging) return;
+          const w = Math.max(180, Math.min(e.clientX, window.innerWidth - 200));
+          root.style.setProperty("--sidebar-w", w + "px");
+        });
+
+        document.addEventListener("mouseup", function () {
+          if (!dragging) return;
+          dragging = false;
+          resizer.classList.remove("dragging");
+          document.body.style.cursor = "";
+          document.body.style.userSelect = "";
+        });
+      })();
+
       // -------- config --------
       const MENU = [
   {
@@ -567,13 +674,19 @@
     "content": "",
     "children": [
       {
-        "name": "测试HTML",
-        "content": "```html\n<div class=\"api-mindmap\">\n<style>\n.api-mindmap{font-family:-apple-system,\"Segoe UI\",sans-serif;font-size:13px;color:#1f2937}\n.api-mindmap .mm-tabs{display:flex;gap:8px;border-bottom:1px solid #e5e7eb;margin-bottom:10px}\n.api-mindmap .mm-tab{padding:6px 14px;border-radius:8px 8px 0 0;background:#f1f5f9;color:#475569;font-weight:600}\n.api-mindmap .mm-tab.active{background:#1e293b;color:#fff}\n.api-mindmap .mm-toolbar{display:flex;align-items:center;gap:8px;margin:8px 0 12px;flex-wrap:wrap}\n.api-mindmap .mm-btn{padding:4px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;color:#334155}\n.api-mindmap .mm-btn:hover{background:#f8fafc}\n.api-mindmap .mm-hint{margin-left:auto;color:#94a3b8;font-size:12px}\n.api-mindmap .mindtree details{display:flex;flex-direction:row;align-items:flex-start;margin:6px 0}\n.api-mindmap .mindtree details>summary{list-style:none;cursor:pointer;flex:0 0 auto;min-width:150px;max-width:260px;padding:8px 12px;border-radius:10px;border:1px solid #e2e8f0;box-shadow:0 1px 2px rgba(0,0,0,.05);position:relative}\n.api-mindmap .mindtree details>summary::-webkit-details-marker{display:none}\n.api-mindmap .mindtree summary .ind{margin-right:6px;font-size:11px;color:#64748b}\n.api-mindmap .mindtree .kids{display:flex;flex-direction:column;margin-left:20px;padding-left:14px;border-left:1px dashed #cbd5e1}\n.api-mindmap .mindtree ul.leaves{margin:6px 0 0;padding-left:18px}\n.api-mindmap .mindtree ul.leaves li{margin:4px 0;padding:5px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;max-width:300px}\n.api-mindmap .mindtree .code{font-family:ui-monospace,Consolas,monospace;font-size:12px}\n.api-mindmap .mindtree .desc{display:block;color:#64748b;font-size:11px;margin-top:2px}\n.api-mindmap .d0>summary{background:#1e293b;color:#fff;border-color:#1e293b}\n.api-mindmap .d1>summary{background:#dbeafe;color:#1e3a8a;border-color:#bfdbfe}\n.api-mindmap .d2>summary{background:#fef9c3;color:#854d0e;border-color:#fde68a}\n.api-mindmap .d3>summary{background:#dcfce7;color:#166534;border-color:#bbf7d0}\n.api-mindmap .d4>summary{background:#fce7f3;color:#9d174d;border-color:#f9d3e0}\n.api-mindmap .cond>summary{background:#fff7ed;color:#9a3412;border-color:#fed7aa;border-style:dashed}\n</style>\n\n<div class=\"mm-tabs\"><span class=\"mm-tab active\">横向下钻树</span><span class=\"mm-tab\">Mermaid 平铺图</span></div>\n<div class=\"mm-toolbar\">\n  <button class=\"mm-btn\" onclick=\"mmExpandAll(this)\">全部展开</button>\n  <button class=\"mm-btn\" onclick=\"mmCollapseAll(this)\">全部折叠</button>\n  <button class=\"mm-btn\" onclick=\"mmExpandTo(this,2)\">展开到第2层</button>\n  <button class=\"mm-btn\" onclick=\"mmExpandTo(this,3)\">展开到第3层</button>\n  <span class=\"mm-hint\">点击 ▾ 折叠/展开，从左到右横向下钻…</span>\n</div>\n\n<div class=\"mindtree\" id=\"mindtree-salesorderssave-001\">\n<details class=\"d0\" open>\n  <summary><span class=\"ind\">▾</span><b>SalesOrderController.save</b><span class=\"desc\">HTTP 入口，批量保存销售订单</span></summary>\n  <div class=\"kids\">\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">入口层</span><span class=\"desc\">路由/请求/转换</span></summary>\n      <div class=\"kids\">\n        <ul class=\"leaves\">\n          <li><span class=\"code\">POST /sales-orders/save</span><span class=\"desc\">HTTP 路由</span></li>\n          <li><span class=\"code\">SalesOrderBatchSaveRequest</span><span class=\"desc\">批量请求 DTO，含 saveRequests 列表</span></li>\n          <li><span class=\"code\">SalesOrderSaveDTOConverter.convert</span><span class=\"desc\">请求转 SaveDTO，componentOrderName→opportunityNo</span></li>\n          <li><span class=\"code\">SalesOrderBatchSaveResponseConverter.convert</span><span class=\"desc\">结果转批量响应 DTO</span></li>\n        </ul>\n      </div>\n    </details>\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">SalesOrderApplicationService.batchSave</span><span class=\"desc\">事务外编排，并行保存多条 SO</span></summary>\n      <div class=\"kids\">\n\n        <details class=\"d2\" open>\n          <summary><span class=\"ind\">▾</span><span class=\"code\">SecurityContextHolder.getCurrentEmployeeNumber</span><span class=\"desc\">获取当前操作人工号</span></summary>\n          <div class=\"kids\">\n            <ul class=\"leaves\">\n              <li><span class=\"code\">saveDto.setStatus(INPUTTED)</span><span class=\"desc\">置为已录入状态</span></li>\n              <li><span class=\"code\">setOperatorId / setSerialNo / setCreatedAt</span><span class=\"desc\">填充操作人、序号、时间</span></li>\n            </ul>\n          </div>\n        </details>\n\n        <details class=\"d2\" open>\n          <summary><span class=\"ind\">▾</span><span class=\"code\">CompletableFuture.runAsync</span><span class=\"desc\">线程池并行处理每条 SO</span></summary>\n          <div class=\"kids\">\n            <details class=\"d3\" open>\n              <summary><span class=\"ind\">▾</span><span class=\"code\">saveSo</span><span class=\"desc\">单条 SO 保存+推 ERP 编排</span></summary>\n              <div class=\"kids\">\n\n                <details class=\"d4\" open>\n                  <summary><span class=\"ind\">▾</span><span class=\"code\">save（@Transactional）</span><span class=\"desc\">事务内落库</span></summary>\n                  <div class=\"kids\">\n                    <ul class=\"leaves\">\n                      <li><span class=\"code\">buildOrderOtherInfo</span><span class=\"desc\">查履约/组件订单、税率构建主单号</span></li>\n                      <li><span class=\"code\">SalesOrder.create</span><span class=\"desc\">领域聚合组装订单头</span></li>\n                      <li><span class=\"code\">SEQUENCE.nextNo（Snowflake）</span><span class=\"desc\">新增时生成主键</span></li>\n                      <li><span class=\"code\">salesOrderRepository.save</span><span class=\"desc\">订单头入库</span></li>\n                      <li><span class=\"code\">SalesOrder.createSpecialStorageRoute</span><span class=\"desc\">构建特殊仓储路线</span></li>\n                      <li><span class=\"code\">storageRouteRepository.save</span><span class=\"desc\">特殊仓储路线入库</span></li>\n                      <li><span class=\"code\">SalesOrder.createLine</span><span class=\"desc\">构建订单行（新增/更新/软删）</span></li>\n                      <li><span class=\"code\">salesOrderLineRepository.batchSave</span><span class=\"desc\">订单行批量入库</span></li>\n                      <li><span class=\"code\">salesOrderLineRepository.batchDelByIds</span><span class=\"desc\">软删已移除的订单行</span></li>\n                    </ul>\n                  </div>\n                </details>\n\n                <details class=\"d4 cond\" open>\n                  <summary><span class=\"ind\">▾</span>🔧 条件：<span class=\"code\">erpPaymentType</span> 是否为空</summary>\n                  <div class=\"kids\">\n                    <details class=\"d3\" open>\n                      <summary><span class=\"ind\">▾</span>为空 → 标记 ERROR 分支</summary>\n                      <div class=\"kids\">\n                        <ul class=\"leaves\">\n                          <li><span class=\"code\">salesOrder.updateStatus(ERROR)</span><span class=\"desc\">置错误状态</span></li>\n                          <li><span class=\"code\">salesOrderRepository.updateStatus</span><span class=\"desc\">回写错误状态</span></li>\n                        </ul>\n                      </div>\n                    </details>\n                    <details class=\"d3\" open>\n                      <summary><span class=\"ind\">▾</span>非空 → 推 ERP 分支</summary>\n                      <div class=\"kids\">\n                        <ul class=\"leaves\">\n                          <li><span class=\"code\">erpSalesOrderRepository.saveToErp</span><span class=\"desc\">转换 DTO 并推 ERP 保存</span></li>\n                          <li><span class=\"code\">ErpServiceClient.saveSalesOrder</span><span class=\"desc\">调用 ErpFeignClient.saveSalesOrder</span></li>\n                          <li><span class=\"code\">salesOrderRepository.updateOrderNo</span><span class=\"desc\">回写 ERP 单号</span></li>\n                        </ul>\n                      </div>\n                    </details>\n                  </div>\n                </details>\n\n                <details class=\"d4\" open>\n                  <summary><span class=\"ind\">▾</span><span class=\"code\">ERP 后续动作</span><span class=\"desc\">推 ERP 成功后的附加处理</span></summary>\n                  <div class=\"kids\">\n                    <ul class=\"leaves\">\n                      <li><span class=\"code\">erpSalesOrderRepository.autoShipment（@Async）</span><span class=\"desc\">ERP 自动发运处理</span></li>\n                      <li><span class=\"code\">erpSalesOrderRepository.saveSpecialStorageRouteToErp</span><span class=\"desc\">特殊仓储路线推 ERP</span></li>\n                      <li><span class=\"code\">storageRouteRepository.updateTaxRoute</span><span class=\"desc\">回写税务路线 ID</span></li>\n                    </ul>\n                  </div>\n                </details>\n\n              </div>\n            </details>\n          </div>\n        </details>\n\n        <details class=\"d2 cond\" open>\n          <summary><span class=\"ind\">▾</span>🔧 条件：<span class=\"code\">errors</span> 是否非空</summary>\n          <div class=\"kids\">\n            <details class=\"d3\" open>\n              <summary><span class=\"ind\">▾</span>有错误 → 抛批量异常</summary>\n              <div class=\"kids\">\n                <ul class=\"leaves\">\n                  <li><span class=\"code\">throw BusinessException 批量保存部分失败</span><span class=\"desc\">汇总各条错误抛出</span></li>\n                </ul>\n              </div>\n            </details>\n            <details class=\"d3\" open>\n              <summary><span class=\"ind\">▾</span>无错误 → 异步回查 ERP</summary>\n              <div class=\"kids\">\n                <ul class=\"leaves\">\n                  <li><span class=\"code\">erpSalesOrderRepository.querySalesOrdersFormErpAsync</span><span class=\"desc\">@Async 异步回查 ERP 订单</span></li>\n                </ul>\n              </div>\n            </details>\n          </div>\n        </details>\n\n      </div>\n    </details>\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">外部依赖</span><span class=\"desc\">Feign 客户端调用</span></summary>\n      <div class=\"kids\">\n        <ul class=\"leaves\">\n          <li><span class=\"code\">MasterDataFeignClient</span><span class=\"desc\">主数据：getSalesTaxRateById/ByName、queryAccountNameMap</span></li>\n          <li><span class=\"code\">DeliveryFeignClient</span><span class=\"desc\">履约：fulfillmentListByIds、getFulfillmentOrdersById、getDeliveryOrderDetailById</span></li>\n          <li><span class=\"code\">ErpFeignClient.saveSalesOrder</span><span class=\"desc\">ERP：保存/更新销售订单</span></li>\n          <li><span class=\"code\">ShipFeignClient</span><span class=\"desc\">发货通知服务（关联场景使用）</span></li>\n        </ul>\n      </div>\n    </details>\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">异步下发（@Async）</span><span class=\"desc\">主流程完成后的异步任务</span></summary>\n      <div class=\"kids\">\n        <ul class=\"leaves\">\n          <li><span class=\"code\">querySalesOrdersFormErpAsync</span><span class=\"desc\">@Async 异步回查 ERP 订单及关联单</span></li>\n          <li><span class=\"code\">syncSoAndRefOrderFormErpAsync</span><span class=\"desc\">异步同步 SO 与关联订单回写</span></li>\n          <li><span class=\"code\">autoShipment</span><span class=\"desc\">@Async ERP 自动发运处理</span></li>\n        </ul>\n      </div>\n    </details>\n\n  </div>\n</details>\n</div>\n\n<script>\n(function(){\n  var root=document.getElementById('mindtree-salesorderssave-001');\n  if(!root) return;\n  function setInd(d){var s=d.querySelector(':scope>summary .ind');if(s){s.textContent=d.hasAttribute('open')?'▾':'▸';}}\n  function refreshAll(){root.querySelectorAll('details').forEach(setInd);}\n  function depthOf(d){var n=0,p=d;while(p&&p!==root){if(p.tagName==='DETAILS')n++;p=p.parentElement;}return n;}\n  window.mmExpandAll=function(b){root.querySelectorAll('details').forEach(function(d){d.setAttribute('open','');});refreshAll();};\n  window.mmCollapseAll=function(b){root.querySelectorAll('details').forEach(function(d){d.removeAttribute('open');});refreshAll();};\n  window.mmExpandTo=function(b,n){root.querySelectorAll('details').forEach(function(d){if(depthOf(d)<=n){d.setAttribute('open','');}else{d.removeAttribute('open');}});refreshAll();};\n  root.addEventListener('toggle',refreshAll,{capture:true});\n  refreshAll();\n})();\n<\/script>\n```",
-        "children": []
+        "name": "abc",
+        "content": "",
+        "children": [
+          {
+            "name": "shipment-notice-save",
+            "content": "﻿# POST /shipment-notice/save 接口时序图\n\n> **所属微服务**：`oms-ship-notice`\n> **入口方法**：`ShipmentNoticeController.add`（`@PostMapping(\"/save\")`，对应应用层 `ShipmentNoticeApplicationService.save`）\n> **codegraph 路由**：`POST /shipment-notice/save`\n> **分析来源**：codegraph（`E:\\OMSCODE\\oms-ship-notice`）\n> **生成时间**：2026-09-03\n> **输出路径**：`逆向知识库/API序列图/oms-ship-notice/shipment-notice-save.md`\n> [物理ER图](../../物理ER图.md)\n\n## 一、API 时序总体概览\n\n`POST /shipment-notice/save` 是发货通知单「添加」接口，接收 `ShipmentNoticeSaveRequest`，返回 `R<ShipmentNoticeResponse>`。接口为**纯同步流程**，无 AFTER_COMMIT 异步分发：\n\n![图片](../zujianzixun.png)\n\n- **同步主路径**：Controller 将请求转为 `ShipmentNoticeSaveDTO` 后调用 `ShipmentNoticeApplicationService.save`（`@Transactional(rollbackFor = Exception.class)`）。`save` 先通过 `deliveryFeignClient` 查询履约订单（补全交付订单/客户/账套等字段），再通过 `masterDataFeignClient` 生成流水号，然后委托 `doSave` 完成头/行落库与发货数量功率校验。\n- **事务范围**：`save` 整体 `@Transactional`，覆盖履约订单查询、流水号生成、头表插入、发货通知-组件订单关联关系插入、行表批量插入、发货数量与功率校验；事务内含对 `oms-deliv-order`（`DeliveryFeignClient`）与主数据（`MasterDataFeignClient`）的远程调用。\n- **主路径一句话**：Client → Controller → save（@Transactional：查履约订单 Feign + 生成流水号 Feign → doSave 落库头/关联/行 → 校验发货数量功率 Feign+DB）→ 返回。\n- **外部依赖**：`DeliveryFeignClient`（调 `oms-deliv-order`：`getListByOrderNos` 查履约订单、`getFoById` 查履约详情、`getFoLineList` 查履约订单行）、`MasterDataFeignClient`（主数据：`generateShipmentNoticeSerialNumber` 生成流水号）。\n\n### 1.1 参与者一览\n\n| 参与者 | 类型 | 别名 | 职责 |\n|--------|------|------|------|\n| 调用方 | Actor | Client | HTTP 调用方，提交发货通知保存请求 |\n| ShipmentNoticeController | boundary | Ctrl | 接入层，`/save` 入口，DTO 转换与响应封装 |\n| ShipmentNoticeApplicationService | control | App | 应用编排，`save`/`doSave` 落库与校验 |\n| ShipmentNotice | entity | Domain | 领域聚合根，`create`/`generateOrderNo`/`createLine`/`checkIsParentOrder` |\n| ShipmentNoticeLine | entity | LineDomain | 行领域，`create` |\n| ShipmentNoticeDelivery | entity | DeliveryRel | 发货通知-组件订单关联，`createByShipmentNotice` |\n| ShipmentNoticeRepository | repository | Repo | 头仓储，`save`/`getId` |\n| ShipmentNoticeLineRepository | repository | LineRepo | 行仓储，`batchAdd`/`getList`/`listByFulfillmentOrderId` |\n| ShipmentNoticeDeliveryRepository | repository | DeliveryRepo | 关联仓储，`batchInsert` |\n| DeliveryFeignClient | system | DeliveryFeign | 履约订单 Feign（调 `oms-deliv-order`） |\n| MasterDataFeignClient | system | MasterData | 主数据 Feign：流水号生成 |\n| DB | database | DB | OMS 数据库（shipment_notice / _line / _delivery） |\n\n### 1.2 主路径摘要\n\n1. Client 提交 `POST /shipment-notice/save` + `ShipmentNoticeSaveRequest`。\n2. Controller 调 `shipmentNoticeSaveRequestConverter.convert` 转 `ShipmentNoticeSaveDTO`，再调 `App.save`（`@Transactional`）。\n3. `save` 调 `DeliveryFeignClient.getListByOrderNos` 查履约订单，校验 `ouCode` 非空，补全交付订单/客户/账套/合同版本/来源字段。\n4. `save` 调 `MasterDataFeignClient.generateShipmentNoticeSerialNumber` 生成流水号，委托 `doSave`。\n5. `doSave`：领域 `create` 构建头 → `generateOrderNo` 生成发货通知单号 → 头表 `save` 落库 → 非母单保存关联关系 → 行 `createLine` + `batchAdd` 落库。\n6. `doSave` 调 `validateShipmentTotalQuantityAndPower`：查头、查履约订单/履约订单行（Feign）、查发货通知行（DB），按 `fo.source == Salesforce` 校验产品与数量。\n7. 校验失败抛 `BusinessException`（事务回滚）；成功返回 `ShipmentNotice`，Controller 转 `ShipmentNoticeResponse` 返回。\n\n### 1.3 概览时序图（主路径）\n\n```plantuml\n@startuml\ntitle POST /shipment-notice/save — 概览\n\nskinparam sequence {\n    ArrowColor #334155\n    LifeLineBorderColor #94a3b8\n    ParticipantBackgroundColor #F8FAFC\n    ParticipantBorderColor #64748B\n    ActorBackgroundColor #1E293B\n    ActorFontColor #FFFFFF\n}\n\nactor \"调用方\" as Client\nbox \"接入层\" #E8F4FD\n    participant \"ShipmentNoticeController\" as Ctrl <<boundary>>\nend box\nbox \"应用层\" #FEF9C3\n    participant \"ShipmentNoticeApplicationService\" as App <<control>>\nend box\nbox \"领域与持久化\" #DCFCE7\n    participant \"ShipmentNotice\" as Domain <<entity>>\n    database \"DB\" as DB\nend box\nbox \"外部依赖\" #FCE7F3\n    participant \"DeliveryFeignClient\" as DeliveryFeign <<system>>\n    participant \"MasterDataFeignClient\" as MasterData <<system>>\nend box\n\nClient -> Ctrl: POST /shipment-notice/save\\nShipmentNoticeSaveRequest\nactivate Ctrl\nCtrl -> App: save(ShipmentNoticeSaveDTO)\\n@Transactional\nactivate App\nApp -> DeliveryFeign: getListByOrderNos(foNo)\nactivate DeliveryFeign\nDeliveryFeign --> App: FulfillmentOrderResponse\ndeactivate DeliveryFeign\nApp -> MasterData: generateShipmentNoticeSerialNumber\nactivate MasterData\nMasterData --> App: serialNumber\ndeactivate MasterData\nApp -> Domain: create / generateOrderNo\nApp -> DB: INSERT shipment_notice / _delivery / _line\nApp -> DeliveryFeign: getFoById / getFoLineList (校验)\nactivate DeliveryFeign\nDeliveryFeign --> App: fo / foLines\ndeactivate DeliveryFeign\nApp -> DB: SELECT shipment_notice_line (校验)\nApp --> Ctrl: ShipmentNotice\ndeactivate App\nCtrl --> Client: R<ShipmentNoticeResponse>\ndeactivate Ctrl\n\n@enduml\n```\n## 二、完整时序图\n\n本图覆盖接入 → 应用编排 → 领域/持久化 → 外部依赖（Feign）→ 校验的完整消息顺序；条件用 alt/opt，循环用 loop，同步调用均有返回与激活条。本接口为纯同步流程，无 AFTER_COMMIT 异步分发。\n\n```plantuml\n@startuml\ntitle POST /shipment-notice/save — 完整\n\nskinparam sequence {\n    ArrowColor #334155\n    LifeLineBorderColor #94a3b8\n    ParticipantBackgroundColor #F8FAFC\n    ParticipantBorderColor #64748B\n    ActorBackgroundColor #1E293B\n    ActorFontColor #FFFFFF\n}\n\nactor \"调用方\" as Client\nbox \"接入层\" #E8F4FD\n    participant \"ShipmentNoticeController\" as Ctrl <<boundary>>\nend box\nbox \"应用层\" #FEF9C3\n    participant \"ShipmentNoticeApplicationService\" as App <<control>>\nend box\nbox \"领域与持久化\" #DCFCE7\n    participant \"ShipmentNotice\" as Domain <<entity>>\n    participant \"ShipmentNoticeLine\" as LineDomain <<entity>>\n    participant \"ShipmentNoticeDelivery\" as DeliveryRel <<entity>>\n    participant \"ShipmentNoticeRepository\" as Repo\n    participant \"ShipmentNoticeLineRepository\" as LineRepo\n    participant \"ShipmentNoticeDeliveryRepository\" as DeliveryRepo\n    database \"DB\" as DB\nend box\nbox \"外部依赖\" #FCE7F3\n    participant \"DeliveryFeignClient\" as DeliveryFeign <<system>>\n    participant \"MasterDataFeignClient\" as MasterData <<system>>\nend box\n\nClient -> Ctrl: POST /shipment-notice/save\\nShipmentNoticeSaveRequest\nactivate Ctrl\nCtrl -> Ctrl: shipmentNoticeSaveRequestConverter.convert(add)\\n转为 ShipmentNoticeSaveDTO\nCtrl -> App: save(saveDTO)\nactivate App\nnote right of App: @Transactional(rollbackFor = Exception.class)\n\n== 阶段 A：查询履约订单并补全字段 ==\nApp -> DeliveryFeign: getListByOrderNos(\\n[fulfillmentOrderNo])\nactivate DeliveryFeign\nDeliveryFeign --> App: R<List<FulfillmentOrderResponse>>\\nfoList\ndeactivate DeliveryFeign\nApp -> App: fo = foList.get(0)\nopt fo.ouCode 为空\n    App --> Ctrl: throw BusinessException(账套为空)\nend\nApp -> App: 补全 deliveryOrderId / deliveryOrderNo\\n/ orgId / customer / contractVersion / foSource\n\n== 阶段 B：生成流水号 ==\nApp -> MasterData: generateShipmentNoticeSerialNumber()\nactivate MasterData\nMasterData --> App: serialNumber\ndeactivate MasterData\n\n== 阶段 C：doSave 落库 ==\nApp -> App: doSave(saveDTO, serialNumber, null)\nApp -> App: currentUser = SecurityContextHolder\\n.getCurrentEmployeeNumber()\nApp -> Domain: new ShipmentNotice().create(saveDTO, currentUser)\nactivate Domain\nDomain --> App: shipmentNotice\ndeactivate Domain\nApp -> Domain: generateOrderNo(serialNumber, null)\nactivate Domain\nnote right of Domain: DN + yyyymmdd + 4位流水号\\n(+ -序号 当 sortNumber 非空)\nDomain --> App: shipmentNoticeNo\ndeactivate Domain\n\nApp -> Repo: save(shipmentNotice)\nactivate Repo\nRepo -> Repo: convert 为 ShipmentNoticeDO\nRepo -> DB: INSERT shipment_notice\nDB --> Repo: ok\nRepo -> App: ok (回写 id)\ndeactivate Repo\n\nopt 非母单 (!checkIsParentOrder)\n    App -> DeliveryRel: ShipmentNoticeDelivery\\n.createByShipmentNotice(shipmentNotice)\n    activate DeliveryRel\n    DeliveryRel --> App: deliveryList\n    deactivate DeliveryRel\n    App -> DeliveryRepo: batchInsert(deliveryList)\n    activate DeliveryRepo\n    DeliveryRepo -> DB: INSERT shipment_notice_delivery\n    DB --> DeliveryRepo: ok\n    DeliveryRepo --> App: ok\n    deactivate DeliveryRepo\nend\n\nopt shipmentNoticeLines 非空\n    App -> App: fullSaveLineFields(\\nshipmentNotice, saveLines)\n    loop 遍历 saveDTO.shipmentNoticeLines\n        App -> Domain: createLine(item, currentUser)\n        activate Domain\n        Domain -> LineDomain: create(saveDTO, shipmentNotice, createdBy)\n        activate LineDomain\n        LineDomain --> Domain: line\n        deactivate LineDomain\n        Domain --> App: line\n        deactivate Domain\n    end\n    App -> LineRepo: batchAdd(shipmentNoticeLines)\n    activate LineRepo\n    LineRepo -> DB: INSERT shipment_notice_line\n    DB --> LineRepo: ok\n    LineRepo --> App: ok\n    deactivate LineRepo\nend\n== 阶段 D：校验发货数量与功率 ==\nApp -> App: validateShipmentTotalQuantityAndPower(\\nshipmentNotice.id)\nApp -> Repo: getId(shipmentId)\nactivate Repo\nRepo -> DB: SELECT shipment_notice\nDB --> Repo: shipmentNotice\nRepo --> App: shipmentNotice\ndeactivate Repo\nopt 母单 (checkIsParentOrder)\n    App -> App: return success（母单不校验）\nend\nApp -> DeliveryFeign: getFoById(fulfillmentOrderId)\nactivate DeliveryFeign\nDeliveryFeign --> App: R<FulfillmentOrderResponse> fo\ndeactivate DeliveryFeign\nopt fo == null\n    App --> Ctrl: throw BusinessException(履约订单不存在)\nend\nopt fo.cancelTag == YES 或 status == CANCELLED\n    App -> App: return success（DR 删除不校验）\nend\n\nApp -> DeliveryFeign: getFoLineList(\\nfulfillmentOrderId)\nactivate DeliveryFeign\nDeliveryFeign --> App: R<List<FulfillmentOrderLineResponse>>\\nfoLines\ndeactivate DeliveryFeign\nApp -> LineRepo: listByFulfillmentOrderId(\\nfulfillmentOrderId)\nactivate LineRepo\nLineRepo -> DB: SELECT shipment_notice_line\\n(该 FO 下所有通知单行)\nDB --> LineRepo: allLines\nLineRepo --> App: allLines\ndeactivate LineRepo\n\nalt fo.source == Salesforce\n    App -> LineRepo: getList(shipmentId)\n    activate LineRepo\n    LineRepo -> DB: SELECT shipment_notice_line\\n(本通知单行)\n    DB --> LineRepo: shipmentLines\n    LineRepo --> App: shipmentLines\n    deactivate LineRepo\n    App -> App: validateShipmentNoticeProduct(\\nfoNo, shipmentLines, foLines)\n    note right of App: 校验产品/功率必须来源于履约订单\n    opt 产品校验失败\n        App --> Ctrl: throw BusinessException(\\n相关履约订单中不存在以下产品)\n    end\n    App -> App: validateShipmentNoticeProductQuantity(\\nfoNo, allLines, foLines)\n    note right of App: 校验每个产品不超过履约订单剩余可发货数量\n    opt 数量校验失败\n        App --> Ctrl: throw BusinessException(\\n以下产品超出履约订单剩余可发货数量)\n    end\nelse fo.source 非 Salesforce\n    App -> App: return success（FO 履约订单不校验）\nend\n\nApp -> App: throwShipmentNoticeValidateException(\\nvalidateResult)\nnote right of App: 校验失败抛 BusinessException，事务回滚\\n已落库的头/关联/行全部回滚\nApp --> App: return shipmentNotice\n\nnote over App: @Transactional 提交点\\n校验通过则事务提交\nApp --> Ctrl: ShipmentNotice\ndeactivate App\nCtrl -> Ctrl: ShipmentNoticeConverter.toResponse(\\nshipmentNotice)\nCtrl --> Client: R<ShipmentNoticeResponse>\ndeactivate Ctrl\n\n@enduml\n```\n## 三、详细说明\n\n### 3.1 阶段拆解\n\n#### 阶段 A：查询履约订单并补全字段\n- 对应消息：`App -> DeliveryFeign: getListByOrderNos`、`App -> App: 补全字段`\n- 入参：`saveDTO.fulfillmentOrderNo`；出参：`FulfillmentOrderResponse fo`，补全 `deliveryOrderId/deliveryOrderNo/orgId/customer/contractVersion/foSource`\n- 关键校验：`fo.ouCode` 为空则抛 `BusinessException(账套为空)`\n- 代码举证：`ShipmentNoticeApplicationService.java:554-564`\n\n#### 阶段 B：生成流水号\n- 对应消息：`App -> MasterData: generateShipmentNoticeSerialNumber`\n- 出参：`serialNumber`（用于生成发货通知单号）\n- 代码举证：`ShipmentNoticeApplicationService.java:566`\n\n#### 阶段 C：doSave 落库\n- 对应消息：`App -> Domain: create/generateOrderNo`、`App -> Repo: save`、关联关系与行落库\n- 领域构建：`ShipmentNotice.create` 填充头字段 → `generateOrderNo` 生成 `DN+yyyymmdd+4位流水号`（`sortNumber` 非空时追加 `-序号`）\n- 头落库：`ShipmentNoticeRepositoryImpl.save` → `convert` → `shipmentNoticeMapper.insert`（MyBatis-Plus，主键回写）\n- 关联关系：非母单时 `ShipmentNoticeDelivery.createByShipmentNotice` → `batchInsert`（保存发货通知与组件订单关联）\n- 行落库：`fullSaveLineFields` 填充 sub-region → `shipmentNotice.createLine`（`ShipmentNoticeLine.create` 设置 `reqShipmentDate/scheduleShipmentTime` 默认当前日期）→ `batchAdd` 批量插入\n- 代码举证：`ShipmentNoticeApplicationService.java:649-675`、`ShipmentNotice.java:329-378`、`ShipmentNoticeRepositoryImpl.java:187-192`\n\n#### 阶段 D：校验发货数量与功率\n- 对应消息：`App -> Repo: getId`、`App -> DeliveryFeign: getFoById/getFoLineList`、`App -> LineRepo: listByFulfillmentOrderId/getList`、`validateShipmentNoticeProduct/Quantity`\n- 流程：查头 → 母单跳过 → 查履约订单（Feign）→ DR 删除跳过 → 查履约订单行（Feign）+ 查该 FO 下所有通知单行（DB）→ 按 `fo.source` 分流\n- Salesforce 来源：查本通知单行（DB）→ 校验产品/功率来源于履约订单 → 校验数量不超过履约订单剩余可发货数量\n- 非 Salesforce：不校验\n- 校验失败：`throwShipmentNoticeValidateException` 抛 `BusinessException`（合同总量超 MW / 产品不存在 / 超剩余数量三类错误）\n- 代码举证：`ShipmentNoticeApplicationService.java:3607-3651`、`580-595`\n\n### 3.2 分支、循环与并行\n\n| 片段 | 条件 / 集合 | 走向 | 举证 |\n|------|-------------|------|------|\n| opt | `fo.ouCode` 为空 | 抛账套为空异常 | `ShipmentNoticeApplicationService.java:556-558` |\n| opt | 非母单 `!checkIsParentOrder` | 保存发货通知-组件订单关联 | `ShipmentNoticeApplicationService.java:657-660` |\n| opt | `shipmentNoticeLines` 非空 | 行落库 | `ShipmentNoticeApplicationService.java:662-670` |\n| loop | 遍历 `shipmentNoticeLines` | 逐行 `createLine` | `ShipmentNoticeApplicationService.java:666-667` |\n| opt | 母单 `checkIsParentOrder` | 跳过校验 | `ShipmentNoticeApplicationService.java:3609-3614` |\n| opt | `fo == null` | 抛履约订单不存在 | `ShipmentNoticeApplicationService.java:3616-3618` |\n| opt | `fo.cancelTag==YES` 或 `status==CANCELLED` | DR 删除跳过校验 | `ShipmentNoticeApplicationService.java:3620-3626` |\n| alt | `fo.source == Salesforce` | 产品 + 数量校验 | `ShipmentNoticeApplicationService.java:3633-3644` |\n| opt | 产品校验失败 | 抛产品不存在异常 | `ShipmentNoticeApplicationService.java:3641-3643` |\n| opt | 数量校验失败 | 抛超剩余数量异常 | `ShipmentNoticeApplicationService.java:3644` |\n\n### 3.3 数据流向\n\n- 请求：`ShipmentNoticeSaveRequest` →（`shipmentNoticeSaveRequestConverter`）→ `ShipmentNoticeSaveDTO`（含 `List<ShipmentNoticeLineSaveDTO>`）\n- 履约补全：`DeliveryFeignClient.getListByOrderNos` → `FulfillmentOrderResponse` → 回填 `deliveryOrderId/deliveryOrderNo/orgId/customer/contractVersion/foSource`\n- 领域：`ShipmentNoticeSaveDTO` → `ShipmentNotice.create` → `ShipmentNotice`（头，`generateOrderNo` 生成单号）+ `ShipmentNoticeLine.create`（行）+ `ShipmentNoticeDelivery.createByShipmentNotice`（关联）\n- 持久化：`ShipmentNotice` → `shipment_notice` 表；`ShipmentNoticeLine` → `shipment_notice_line` 表；`ShipmentNoticeDelivery` → `shipment_notice_delivery` 表\n- 响应：`ShipmentNotice` →（`ShipmentNoticeConverter.toResponse`）→ `ShipmentNoticeResponse`\n\n### 3.4 事务与异常\n\n- **事务边界**：`save` 整体 `@Transactional(rollbackFor = Exception.class)`，覆盖阶段 A-D 全部 Feign 调用与落库。\n- **回滚**：阶段 A `ouCode` 为空、阶段 D `fo==null`、产品/数量校验失败 → 抛 `BusinessException`，已落库的头/关联/行整体回滚。\n- **事务内远程调用**：阶段 A `getListByOrderNos`、阶段 B `generateShipmentNoticeSerialNumber`、阶段 D `getFoById`/`getFoLineList` 均为事务内 Feign 调用，事务持有时间随远程响应增长。\n- **无 AFTER_COMMIT**：本接口不发布领域事件，无 `@TransactionalEventListener`，纯同步返回。\n\n### 3.5 风险与注意事项\n\n- **事务内多次远程调用**：单次保存触发 4 次 Feign 调用（`getListByOrderNos`、`generateShipmentNoticeSerialNumber`、`getFoById`、`getFoLineList`），事务持有时间长，长事务风险高；任一 Feign 超时/失败导致事务回滚，已落库数据丢失。\n- **流水号生成在事务内**：`generateShipmentNoticeSerialNumber` 在事务内调用，若后续校验失败回滚，已消耗的流水号不回收，可能造成流水号空洞。\n- **校验依赖远程数据**：发货数量校验依赖 `getFoLineList`（Feign）与 `listByFulfillmentOrderId`（DB），Feign 数据与 DB 数据的时间窗口可能导致校验偏差（并发场景下其他通知单正在写入）。\n- **N+1 / 远程放大**：`validateShipmentTotalQuantityAndPower` 内多次 DB 查询（`getId`、`listByFulfillmentOrderId`、`getList`）与 Feign 调用，批量场景下放大。\n- **幂等性**：接口无显式幂等键，重复提交产生多条发货通知单；`shipmentNoticeNo` 由流水号 + 日期生成，无去重保护。\n- **母单/子单差异**：母单跳过关联关系保存与数量校验，业务上需确认母单是否需要其他校验。\n\n## 四、证据不足项\n\n| 步骤 | 缺失原因 |\n|------|----------|\n| `fullSaveLineFields` 内 sub-region 填充的具体取值逻辑 | codegraph 仅给出方法签名，未展开内部实现，按「填充 sub-region 字段」概括 |\n| `ShipmentNoticeDelivery.createByShipmentNotice` 关联关系构建的具体字段 | 方法体未完整呈现，仅标注「创建关联」 |\n| `validateShipmentNoticeProduct` / `validateShipmentNoticeProductQuantity` 内部比对算法 | 方法体未完整呈现，仅按业务语义标注「校验产品/功率」「校验数量」 |\n| `DeliveryFeignClient` 各方法的 Feign 接口签名与目标路径 | Feign 接口定义未在本次输出中完整呈现，按业务语义命名 |\n| `shipmentNoticeSaveRequestConverter` 的字段映射细节 | 转换器实现未深入展开，仅标注 DTO 转换 |\n| `ShipmentNoticeLine.create` 中 `fullField(saveDTO)` 的完整字段填充 | 仅见 `create` 部分逻辑，`fullField` 内部未展开 |\n",
+            "children": []
+          }
+        ]
       },
       {
-        "name": "shipment-notice-save",
-        "content": "﻿# POST /shipment-notice/save 接口时序图\n\n> **所属微服务**：`oms-ship-notice`\n> **入口方法**：`ShipmentNoticeController.add`（`@PostMapping(\"/save\")`，对应应用层 `ShipmentNoticeApplicationService.save`）\n> **codegraph 路由**：`POST /shipment-notice/save`\n> **分析来源**：codegraph（`E:\\OMSCODE\\oms-ship-notice`）\n> **生成时间**：2026-09-03\n> **输出路径**：`逆向知识库/API序列图/oms-ship-notice/shipment-notice-save.md`\n\n## 一、API 时序总体概览\n\n`POST /shipment-notice/save` 是发货通知单「添加」接口，接收 `ShipmentNoticeSaveRequest`，返回 `R<ShipmentNoticeResponse>`。接口为**纯同步流程**，无 AFTER_COMMIT 异步分发：\n\n- **同步主路径**：Controller 将请求转为 `ShipmentNoticeSaveDTO` 后调用 `ShipmentNoticeApplicationService.save`（`@Transactional(rollbackFor = Exception.class)`）。`save` 先通过 `deliveryFeignClient` 查询履约订单（补全交付订单/客户/账套等字段），再通过 `masterDataFeignClient` 生成流水号，然后委托 `doSave` 完成头/行落库与发货数量功率校验。\n- **事务范围**：`save` 整体 `@Transactional`，覆盖履约订单查询、流水号生成、头表插入、发货通知-组件订单关联关系插入、行表批量插入、发货数量与功率校验；事务内含对 `oms-deliv-order`（`DeliveryFeignClient`）与主数据（`MasterDataFeignClient`）的远程调用。\n- **主路径一句话**：Client → Controller → save（@Transactional：查履约订单 Feign + 生成流水号 Feign → doSave 落库头/关联/行 → 校验发货数量功率 Feign+DB）→ 返回。\n- **外部依赖**：`DeliveryFeignClient`（调 `oms-deliv-order`：`getListByOrderNos` 查履约订单、`getFoById` 查履约详情、`getFoLineList` 查履约订单行）、`MasterDataFeignClient`（主数据：`generateShipmentNoticeSerialNumber` 生成流水号）。\n\n### 1.1 参与者一览\n\n| 参与者 | 类型 | 别名 | 职责 |\n|--------|------|------|------|\n| 调用方 | Actor | Client | HTTP 调用方，提交发货通知保存请求 |\n| ShipmentNoticeController | boundary | Ctrl | 接入层，`/save` 入口，DTO 转换与响应封装 |\n| ShipmentNoticeApplicationService | control | App | 应用编排，`save`/`doSave` 落库与校验 |\n| ShipmentNotice | entity | Domain | 领域聚合根，`create`/`generateOrderNo`/`createLine`/`checkIsParentOrder` |\n| ShipmentNoticeLine | entity | LineDomain | 行领域，`create` |\n| ShipmentNoticeDelivery | entity | DeliveryRel | 发货通知-组件订单关联，`createByShipmentNotice` |\n| ShipmentNoticeRepository | repository | Repo | 头仓储，`save`/`getId` |\n| ShipmentNoticeLineRepository | repository | LineRepo | 行仓储，`batchAdd`/`getList`/`listByFulfillmentOrderId` |\n| ShipmentNoticeDeliveryRepository | repository | DeliveryRepo | 关联仓储，`batchInsert` |\n| DeliveryFeignClient | system | DeliveryFeign | 履约订单 Feign（调 `oms-deliv-order`） |\n| MasterDataFeignClient | system | MasterData | 主数据 Feign：流水号生成 |\n| DB | database | DB | OMS 数据库（shipment_notice / _line / _delivery） |\n\n### 1.2 主路径摘要\n\n1. Client 提交 `POST /shipment-notice/save` + `ShipmentNoticeSaveRequest`。\n2. Controller 调 `shipmentNoticeSaveRequestConverter.convert` 转 `ShipmentNoticeSaveDTO`，再调 `App.save`（`@Transactional`）。\n3. `save` 调 `DeliveryFeignClient.getListByOrderNos` 查履约订单，校验 `ouCode` 非空，补全交付订单/客户/账套/合同版本/来源字段。\n4. `save` 调 `MasterDataFeignClient.generateShipmentNoticeSerialNumber` 生成流水号，委托 `doSave`。\n5. `doSave`：领域 `create` 构建头 → `generateOrderNo` 生成发货通知单号 → 头表 `save` 落库 → 非母单保存关联关系 → 行 `createLine` + `batchAdd` 落库。\n6. `doSave` 调 `validateShipmentTotalQuantityAndPower`：查头、查履约订单/履约订单行（Feign）、查发货通知行（DB），按 `fo.source == Salesforce` 校验产品与数量。\n7. 校验失败抛 `BusinessException`（事务回滚）；成功返回 `ShipmentNotice`，Controller 转 `ShipmentNoticeResponse` 返回。\n\n### 1.3 概览时序图（主路径）\n\n```plantuml\n@startuml\ntitle POST /shipment-notice/save — 概览\n\nskinparam sequence {\n    ArrowColor #334155\n    LifeLineBorderColor #94a3b8\n    ParticipantBackgroundColor #F8FAFC\n    ParticipantBorderColor #64748B\n    ActorBackgroundColor #1E293B\n    ActorFontColor #FFFFFF\n}\n\nactor \"调用方\" as Client\nbox \"接入层\" #E8F4FD\n    participant \"ShipmentNoticeController\" as Ctrl <<boundary>>\nend box\nbox \"应用层\" #FEF9C3\n    participant \"ShipmentNoticeApplicationService\" as App <<control>>\nend box\nbox \"领域与持久化\" #DCFCE7\n    participant \"ShipmentNotice\" as Domain <<entity>>\n    database \"DB\" as DB\nend box\nbox \"外部依赖\" #FCE7F3\n    participant \"DeliveryFeignClient\" as DeliveryFeign <<system>>\n    participant \"MasterDataFeignClient\" as MasterData <<system>>\nend box\n\nClient -> Ctrl: POST /shipment-notice/save\\nShipmentNoticeSaveRequest\nactivate Ctrl\nCtrl -> App: save(ShipmentNoticeSaveDTO)\\n@Transactional\nactivate App\nApp -> DeliveryFeign: getListByOrderNos(foNo)\nactivate DeliveryFeign\nDeliveryFeign --> App: FulfillmentOrderResponse\ndeactivate DeliveryFeign\nApp -> MasterData: generateShipmentNoticeSerialNumber\nactivate MasterData\nMasterData --> App: serialNumber\ndeactivate MasterData\nApp -> Domain: create / generateOrderNo\nApp -> DB: INSERT shipment_notice / _delivery / _line\nApp -> DeliveryFeign: getFoById / getFoLineList (校验)\nactivate DeliveryFeign\nDeliveryFeign --> App: fo / foLines\ndeactivate DeliveryFeign\nApp -> DB: SELECT shipment_notice_line (校验)\nApp --> Ctrl: ShipmentNotice\ndeactivate App\nCtrl --> Client: R<ShipmentNoticeResponse>\ndeactivate Ctrl\n\n@enduml\n```\n## 二、完整时序图\n\n本图覆盖接入 → 应用编排 → 领域/持久化 → 外部依赖（Feign）→ 校验的完整消息顺序；条件用 alt/opt，循环用 loop，同步调用均有返回与激活条。本接口为纯同步流程，无 AFTER_COMMIT 异步分发。\n\n```plantuml\n@startuml\ntitle POST /shipment-notice/save — 完整\n\nskinparam sequence {\n    ArrowColor #334155\n    LifeLineBorderColor #94a3b8\n    ParticipantBackgroundColor #F8FAFC\n    ParticipantBorderColor #64748B\n    ActorBackgroundColor #1E293B\n    ActorFontColor #FFFFFF\n}\n\nactor \"调用方\" as Client\nbox \"接入层\" #E8F4FD\n    participant \"ShipmentNoticeController\" as Ctrl <<boundary>>\nend box\nbox \"应用层\" #FEF9C3\n    participant \"ShipmentNoticeApplicationService\" as App <<control>>\nend box\nbox \"领域与持久化\" #DCFCE7\n    participant \"ShipmentNotice\" as Domain <<entity>>\n    participant \"ShipmentNoticeLine\" as LineDomain <<entity>>\n    participant \"ShipmentNoticeDelivery\" as DeliveryRel <<entity>>\n    participant \"ShipmentNoticeRepository\" as Repo\n    participant \"ShipmentNoticeLineRepository\" as LineRepo\n    participant \"ShipmentNoticeDeliveryRepository\" as DeliveryRepo\n    database \"DB\" as DB\nend box\nbox \"外部依赖\" #FCE7F3\n    participant \"DeliveryFeignClient\" as DeliveryFeign <<system>>\n    participant \"MasterDataFeignClient\" as MasterData <<system>>\nend box\n\nClient -> Ctrl: POST /shipment-notice/save\\nShipmentNoticeSaveRequest\nactivate Ctrl\nCtrl -> Ctrl: shipmentNoticeSaveRequestConverter.convert(add)\\n转为 ShipmentNoticeSaveDTO\nCtrl -> App: save(saveDTO)\nactivate App\nnote right of App: @Transactional(rollbackFor = Exception.class)\n\n== 阶段 A：查询履约订单并补全字段 ==\nApp -> DeliveryFeign: getListByOrderNos(\\n[fulfillmentOrderNo])\nactivate DeliveryFeign\nDeliveryFeign --> App: R<List<FulfillmentOrderResponse>>\\nfoList\ndeactivate DeliveryFeign\nApp -> App: fo = foList.get(0)\nopt fo.ouCode 为空\n    App --> Ctrl: throw BusinessException(账套为空)\nend\nApp -> App: 补全 deliveryOrderId / deliveryOrderNo\\n/ orgId / customer / contractVersion / foSource\n\n== 阶段 B：生成流水号 ==\nApp -> MasterData: generateShipmentNoticeSerialNumber()\nactivate MasterData\nMasterData --> App: serialNumber\ndeactivate MasterData\n\n== 阶段 C：doSave 落库 ==\nApp -> App: doSave(saveDTO, serialNumber, null)\nApp -> App: currentUser = SecurityContextHolder\\n.getCurrentEmployeeNumber()\nApp -> Domain: new ShipmentNotice().create(saveDTO, currentUser)\nactivate Domain\nDomain --> App: shipmentNotice\ndeactivate Domain\nApp -> Domain: generateOrderNo(serialNumber, null)\nactivate Domain\nnote right of Domain: DN + yyyymmdd + 4位流水号\\n(+ -序号 当 sortNumber 非空)\nDomain --> App: shipmentNoticeNo\ndeactivate Domain\n\nApp -> Repo: save(shipmentNotice)\nactivate Repo\nRepo -> Repo: convert 为 ShipmentNoticeDO\nRepo -> DB: INSERT shipment_notice\nDB --> Repo: ok\nRepo -> App: ok (回写 id)\ndeactivate Repo\n\nopt 非母单 (!checkIsParentOrder)\n    App -> DeliveryRel: ShipmentNoticeDelivery\\n.createByShipmentNotice(shipmentNotice)\n    activate DeliveryRel\n    DeliveryRel --> App: deliveryList\n    deactivate DeliveryRel\n    App -> DeliveryRepo: batchInsert(deliveryList)\n    activate DeliveryRepo\n    DeliveryRepo -> DB: INSERT shipment_notice_delivery\n    DB --> DeliveryRepo: ok\n    DeliveryRepo --> App: ok\n    deactivate DeliveryRepo\nend\n\nopt shipmentNoticeLines 非空\n    App -> App: fullSaveLineFields(\\nshipmentNotice, saveLines)\n    loop 遍历 saveDTO.shipmentNoticeLines\n        App -> Domain: createLine(item, currentUser)\n        activate Domain\n        Domain -> LineDomain: create(saveDTO, shipmentNotice, createdBy)\n        activate LineDomain\n        LineDomain --> Domain: line\n        deactivate LineDomain\n        Domain --> App: line\n        deactivate Domain\n    end\n    App -> LineRepo: batchAdd(shipmentNoticeLines)\n    activate LineRepo\n    LineRepo -> DB: INSERT shipment_notice_line\n    DB --> LineRepo: ok\n    LineRepo --> App: ok\n    deactivate LineRepo\nend\n== 阶段 D：校验发货数量与功率 ==\nApp -> App: validateShipmentTotalQuantityAndPower(\\nshipmentNotice.id)\nApp -> Repo: getId(shipmentId)\nactivate Repo\nRepo -> DB: SELECT shipment_notice\nDB --> Repo: shipmentNotice\nRepo --> App: shipmentNotice\ndeactivate Repo\nopt 母单 (checkIsParentOrder)\n    App -> App: return success（母单不校验）\nend\nApp -> DeliveryFeign: getFoById(fulfillmentOrderId)\nactivate DeliveryFeign\nDeliveryFeign --> App: R<FulfillmentOrderResponse> fo\ndeactivate DeliveryFeign\nopt fo == null\n    App --> Ctrl: throw BusinessException(履约订单不存在)\nend\nopt fo.cancelTag == YES 或 status == CANCELLED\n    App -> App: return success（DR 删除不校验）\nend\n\nApp -> DeliveryFeign: getFoLineList(\\nfulfillmentOrderId)\nactivate DeliveryFeign\nDeliveryFeign --> App: R<List<FulfillmentOrderLineResponse>>\\nfoLines\ndeactivate DeliveryFeign\nApp -> LineRepo: listByFulfillmentOrderId(\\nfulfillmentOrderId)\nactivate LineRepo\nLineRepo -> DB: SELECT shipment_notice_line\\n(该 FO 下所有通知单行)\nDB --> LineRepo: allLines\nLineRepo --> App: allLines\ndeactivate LineRepo\n\nalt fo.source == Salesforce\n    App -> LineRepo: getList(shipmentId)\n    activate LineRepo\n    LineRepo -> DB: SELECT shipment_notice_line\\n(本通知单行)\n    DB --> LineRepo: shipmentLines\n    LineRepo --> App: shipmentLines\n    deactivate LineRepo\n    App -> App: validateShipmentNoticeProduct(\\nfoNo, shipmentLines, foLines)\n    note right of App: 校验产品/功率必须来源于履约订单\n    opt 产品校验失败\n        App --> Ctrl: throw BusinessException(\\n相关履约订单中不存在以下产品)\n    end\n    App -> App: validateShipmentNoticeProductQuantity(\\nfoNo, allLines, foLines)\n    note right of App: 校验每个产品不超过履约订单剩余可发货数量\n    opt 数量校验失败\n        App --> Ctrl: throw BusinessException(\\n以下产品超出履约订单剩余可发货数量)\n    end\nelse fo.source 非 Salesforce\n    App -> App: return success（FO 履约订单不校验）\nend\n\nApp -> App: throwShipmentNoticeValidateException(\\nvalidateResult)\nnote right of App: 校验失败抛 BusinessException，事务回滚\\n已落库的头/关联/行全部回滚\nApp --> App: return shipmentNotice\n\nnote over App: @Transactional 提交点\\n校验通过则事务提交\nApp --> Ctrl: ShipmentNotice\ndeactivate App\nCtrl -> Ctrl: ShipmentNoticeConverter.toResponse(\\nshipmentNotice)\nCtrl --> Client: R<ShipmentNoticeResponse>\ndeactivate Ctrl\n\n@enduml\n```\n## 三、详细说明\n\n### 3.1 阶段拆解\n\n#### 阶段 A：查询履约订单并补全字段\n- 对应消息：`App -> DeliveryFeign: getListByOrderNos`、`App -> App: 补全字段`\n- 入参：`saveDTO.fulfillmentOrderNo`；出参：`FulfillmentOrderResponse fo`，补全 `deliveryOrderId/deliveryOrderNo/orgId/customer/contractVersion/foSource`\n- 关键校验：`fo.ouCode` 为空则抛 `BusinessException(账套为空)`\n- 代码举证：`ShipmentNoticeApplicationService.java:554-564`\n\n#### 阶段 B：生成流水号\n- 对应消息：`App -> MasterData: generateShipmentNoticeSerialNumber`\n- 出参：`serialNumber`（用于生成发货通知单号）\n- 代码举证：`ShipmentNoticeApplicationService.java:566`\n\n#### 阶段 C：doSave 落库\n- 对应消息：`App -> Domain: create/generateOrderNo`、`App -> Repo: save`、关联关系与行落库\n- 领域构建：`ShipmentNotice.create` 填充头字段 → `generateOrderNo` 生成 `DN+yyyymmdd+4位流水号`（`sortNumber` 非空时追加 `-序号`）\n- 头落库：`ShipmentNoticeRepositoryImpl.save` → `convert` → `shipmentNoticeMapper.insert`（MyBatis-Plus，主键回写）\n- 关联关系：非母单时 `ShipmentNoticeDelivery.createByShipmentNotice` → `batchInsert`（保存发货通知与组件订单关联）\n- 行落库：`fullSaveLineFields` 填充 sub-region → `shipmentNotice.createLine`（`ShipmentNoticeLine.create` 设置 `reqShipmentDate/scheduleShipmentTime` 默认当前日期）→ `batchAdd` 批量插入\n- 代码举证：`ShipmentNoticeApplicationService.java:649-675`、`ShipmentNotice.java:329-378`、`ShipmentNoticeRepositoryImpl.java:187-192`\n\n#### 阶段 D：校验发货数量与功率\n- 对应消息：`App -> Repo: getId`、`App -> DeliveryFeign: getFoById/getFoLineList`、`App -> LineRepo: listByFulfillmentOrderId/getList`、`validateShipmentNoticeProduct/Quantity`\n- 流程：查头 → 母单跳过 → 查履约订单（Feign）→ DR 删除跳过 → 查履约订单行（Feign）+ 查该 FO 下所有通知单行（DB）→ 按 `fo.source` 分流\n- Salesforce 来源：查本通知单行（DB）→ 校验产品/功率来源于履约订单 → 校验数量不超过履约订单剩余可发货数量\n- 非 Salesforce：不校验\n- 校验失败：`throwShipmentNoticeValidateException` 抛 `BusinessException`（合同总量超 MW / 产品不存在 / 超剩余数量三类错误）\n- 代码举证：`ShipmentNoticeApplicationService.java:3607-3651`、`580-595`\n\n### 3.2 分支、循环与并行\n\n| 片段 | 条件 / 集合 | 走向 | 举证 |\n|------|-------------|------|------|\n| opt | `fo.ouCode` 为空 | 抛账套为空异常 | `ShipmentNoticeApplicationService.java:556-558` |\n| opt | 非母单 `!checkIsParentOrder` | 保存发货通知-组件订单关联 | `ShipmentNoticeApplicationService.java:657-660` |\n| opt | `shipmentNoticeLines` 非空 | 行落库 | `ShipmentNoticeApplicationService.java:662-670` |\n| loop | 遍历 `shipmentNoticeLines` | 逐行 `createLine` | `ShipmentNoticeApplicationService.java:666-667` |\n| opt | 母单 `checkIsParentOrder` | 跳过校验 | `ShipmentNoticeApplicationService.java:3609-3614` |\n| opt | `fo == null` | 抛履约订单不存在 | `ShipmentNoticeApplicationService.java:3616-3618` |\n| opt | `fo.cancelTag==YES` 或 `status==CANCELLED` | DR 删除跳过校验 | `ShipmentNoticeApplicationService.java:3620-3626` |\n| alt | `fo.source == Salesforce` | 产品 + 数量校验 | `ShipmentNoticeApplicationService.java:3633-3644` |\n| opt | 产品校验失败 | 抛产品不存在异常 | `ShipmentNoticeApplicationService.java:3641-3643` |\n| opt | 数量校验失败 | 抛超剩余数量异常 | `ShipmentNoticeApplicationService.java:3644` |\n\n### 3.3 数据流向\n\n- 请求：`ShipmentNoticeSaveRequest` →（`shipmentNoticeSaveRequestConverter`）→ `ShipmentNoticeSaveDTO`（含 `List<ShipmentNoticeLineSaveDTO>`）\n- 履约补全：`DeliveryFeignClient.getListByOrderNos` → `FulfillmentOrderResponse` → 回填 `deliveryOrderId/deliveryOrderNo/orgId/customer/contractVersion/foSource`\n- 领域：`ShipmentNoticeSaveDTO` → `ShipmentNotice.create` → `ShipmentNotice`（头，`generateOrderNo` 生成单号）+ `ShipmentNoticeLine.create`（行）+ `ShipmentNoticeDelivery.createByShipmentNotice`（关联）\n- 持久化：`ShipmentNotice` → `shipment_notice` 表；`ShipmentNoticeLine` → `shipment_notice_line` 表；`ShipmentNoticeDelivery` → `shipment_notice_delivery` 表\n- 响应：`ShipmentNotice` →（`ShipmentNoticeConverter.toResponse`）→ `ShipmentNoticeResponse`\n\n### 3.4 事务与异常\n\n- **事务边界**：`save` 整体 `@Transactional(rollbackFor = Exception.class)`，覆盖阶段 A-D 全部 Feign 调用与落库。\n- **回滚**：阶段 A `ouCode` 为空、阶段 D `fo==null`、产品/数量校验失败 → 抛 `BusinessException`，已落库的头/关联/行整体回滚。\n- **事务内远程调用**：阶段 A `getListByOrderNos`、阶段 B `generateShipmentNoticeSerialNumber`、阶段 D `getFoById`/`getFoLineList` 均为事务内 Feign 调用，事务持有时间随远程响应增长。\n- **无 AFTER_COMMIT**：本接口不发布领域事件，无 `@TransactionalEventListener`，纯同步返回。\n\n### 3.5 风险与注意事项\n\n- **事务内多次远程调用**：单次保存触发 4 次 Feign 调用（`getListByOrderNos`、`generateShipmentNoticeSerialNumber`、`getFoById`、`getFoLineList`），事务持有时间长，长事务风险高；任一 Feign 超时/失败导致事务回滚，已落库数据丢失。\n- **流水号生成在事务内**：`generateShipmentNoticeSerialNumber` 在事务内调用，若后续校验失败回滚，已消耗的流水号不回收，可能造成流水号空洞。\n- **校验依赖远程数据**：发货数量校验依赖 `getFoLineList`（Feign）与 `listByFulfillmentOrderId`（DB），Feign 数据与 DB 数据的时间窗口可能导致校验偏差（并发场景下其他通知单正在写入）。\n- **N+1 / 远程放大**：`validateShipmentTotalQuantityAndPower` 内多次 DB 查询（`getId`、`listByFulfillmentOrderId`、`getList`）与 Feign 调用，批量场景下放大。\n- **幂等性**：接口无显式幂等键，重复提交产生多条发货通知单；`shipmentNoticeNo` 由流水号 + 日期生成，无去重保护。\n- **母单/子单差异**：母单跳过关联关系保存与数量校验，业务上需确认母单是否需要其他校验。\n\n## 四、证据不足项\n\n| 步骤 | 缺失原因 |\n|------|----------|\n| `fullSaveLineFields` 内 sub-region 填充的具体取值逻辑 | codegraph 仅给出方法签名，未展开内部实现，按「填充 sub-region 字段」概括 |\n| `ShipmentNoticeDelivery.createByShipmentNotice` 关联关系构建的具体字段 | 方法体未完整呈现，仅标注「创建关联」 |\n| `validateShipmentNoticeProduct` / `validateShipmentNoticeProductQuantity` 内部比对算法 | 方法体未完整呈现，仅按业务语义标注「校验产品/功率」「校验数量」 |\n| `DeliveryFeignClient` 各方法的 Feign 接口签名与目标路径 | Feign 接口定义未在本次输出中完整呈现，按业务语义命名 |\n| `shipmentNoticeSaveRequestConverter` 的字段映射细节 | 转换器实现未深入展开，仅标注 DTO 转换 |\n| `ShipmentNoticeLine.create` 中 `fullField(saveDTO)` 的完整字段填充 | 仅见 `create` 部分逻辑，`fullField` 内部未展开 |\n",
+        "name": "测试HTML",
+        "content": "```html\n<div class=\"api-mindmap\">\n<style>\n.api-mindmap{font-family:-apple-system,\"Segoe UI\",sans-serif;font-size:13px;color:#1f2937}\n.api-mindmap .mm-tabs{display:flex;gap:8px;border-bottom:1px solid #e5e7eb;margin-bottom:10px}\n.api-mindmap .mm-tab{padding:6px 14px;border-radius:8px 8px 0 0;background:#f1f5f9;color:#475569;font-weight:600}\n.api-mindmap .mm-tab.active{background:#1e293b;color:#fff}\n.api-mindmap .mm-toolbar{display:flex;align-items:center;gap:8px;margin:8px 0 12px;flex-wrap:wrap}\n.api-mindmap .mm-btn{padding:4px 10px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;color:#334155}\n.api-mindmap .mm-btn:hover{background:#f8fafc}\n.api-mindmap .mm-hint{margin-left:auto;color:#94a3b8;font-size:12px}\n.api-mindmap .mindtree details{display:flex;flex-direction:row;align-items:flex-start;margin:6px 0}\n.api-mindmap .mindtree details>summary{list-style:none;cursor:pointer;flex:0 0 auto;min-width:150px;max-width:260px;padding:8px 12px;border-radius:10px;border:1px solid #e2e8f0;box-shadow:0 1px 2px rgba(0,0,0,.05);position:relative}\n.api-mindmap .mindtree details>summary::-webkit-details-marker{display:none}\n.api-mindmap .mindtree summary .ind{margin-right:6px;font-size:11px;color:#64748b}\n.api-mindmap .mindtree .kids{display:flex;flex-direction:column;margin-left:20px;padding-left:14px;border-left:1px dashed #cbd5e1}\n.api-mindmap .mindtree ul.leaves{margin:6px 0 0;padding-left:18px}\n.api-mindmap .mindtree ul.leaves li{margin:4px 0;padding:5px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;max-width:300px}\n.api-mindmap .mindtree .code{font-family:ui-monospace,Consolas,monospace;font-size:12px}\n.api-mindmap .mindtree .desc{display:block;color:#64748b;font-size:11px;margin-top:2px}\n.api-mindmap .d0>summary{background:#1e293b;color:#fff;border-color:#1e293b}\n.api-mindmap .d1>summary{background:#dbeafe;color:#1e3a8a;border-color:#bfdbfe}\n.api-mindmap .d2>summary{background:#fef9c3;color:#854d0e;border-color:#fde68a}\n.api-mindmap .d3>summary{background:#dcfce7;color:#166534;border-color:#bbf7d0}\n.api-mindmap .d4>summary{background:#fce7f3;color:#9d174d;border-color:#f9d3e0}\n.api-mindmap .cond>summary{background:#fff7ed;color:#9a3412;border-color:#fed7aa;border-style:dashed}\n</style>\n\n<div class=\"mm-tabs\"><span class=\"mm-tab active\">横向下钻树</span><span class=\"mm-tab\">Mermaid 平铺图</span></div>\n<div class=\"mm-toolbar\">\n  <button class=\"mm-btn\" onclick=\"mmExpandAll(this)\">全部展开</button>\n  <button class=\"mm-btn\" onclick=\"mmCollapseAll(this)\">全部折叠</button>\n  <button class=\"mm-btn\" onclick=\"mmExpandTo(this,2)\">展开到第2层</button>\n  <button class=\"mm-btn\" onclick=\"mmExpandTo(this,3)\">展开到第3层</button>\n  <span class=\"mm-hint\">点击 ▾ 折叠/展开，从左到右横向下钻…</span>\n</div>\n\n<div class=\"mindtree\" id=\"mindtree-salesorderssave-001\">\n<details class=\"d0\" open>\n  <summary><span class=\"ind\">▾</span><b>SalesOrderController.save</b><span class=\"desc\">HTTP 入口，批量保存销售订单</span></summary>\n  <div class=\"kids\">\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">入口层</span><span class=\"desc\">路由/请求/转换</span></summary>\n      <div class=\"kids\">\n        <ul class=\"leaves\">\n          <li><span class=\"code\">POST /sales-orders/save</span><span class=\"desc\">HTTP 路由</span></li>\n          <li><span class=\"code\">SalesOrderBatchSaveRequest</span><span class=\"desc\">批量请求 DTO，含 saveRequests 列表</span></li>\n          <li><span class=\"code\">SalesOrderSaveDTOConverter.convert</span><span class=\"desc\">请求转 SaveDTO，componentOrderName→opportunityNo</span></li>\n          <li><span class=\"code\">SalesOrderBatchSaveResponseConverter.convert</span><span class=\"desc\">结果转批量响应 DTO</span></li>\n        </ul>\n      </div>\n    </details>\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">SalesOrderApplicationService.batchSave</span><span class=\"desc\">事务外编排，并行保存多条 SO</span></summary>\n      <div class=\"kids\">\n\n        <details class=\"d2\" open>\n          <summary><span class=\"ind\">▾</span><span class=\"code\">SecurityContextHolder.getCurrentEmployeeNumber</span><span class=\"desc\">获取当前操作人工号</span></summary>\n          <div class=\"kids\">\n            <ul class=\"leaves\">\n              <li><span class=\"code\">saveDto.setStatus(INPUTTED)</span><span class=\"desc\">置为已录入状态</span></li>\n              <li><span class=\"code\">setOperatorId / setSerialNo / setCreatedAt</span><span class=\"desc\">填充操作人、序号、时间</span></li>\n            </ul>\n          </div>\n        </details>\n\n        <details class=\"d2\" open>\n          <summary><span class=\"ind\">▾</span><span class=\"code\">CompletableFuture.runAsync</span><span class=\"desc\">线程池并行处理每条 SO</span></summary>\n          <div class=\"kids\">\n            <details class=\"d3\" open>\n              <summary><span class=\"ind\">▾</span><span class=\"code\">saveSo</span><span class=\"desc\">单条 SO 保存+推 ERP 编排</span></summary>\n              <div class=\"kids\">\n\n                <details class=\"d4\" open>\n                  <summary><span class=\"ind\">▾</span><span class=\"code\">save（@Transactional）</span><span class=\"desc\">事务内落库</span></summary>\n                  <div class=\"kids\">\n                    <ul class=\"leaves\">\n                      <li><span class=\"code\">buildOrderOtherInfo</span><span class=\"desc\">查履约/组件订单、税率构建主单号</span></li>\n                      <li><span class=\"code\">SalesOrder.create</span><span class=\"desc\">领域聚合组装订单头</span></li>\n                      <li><span class=\"code\">SEQUENCE.nextNo（Snowflake）</span><span class=\"desc\">新增时生成主键</span></li>\n                      <li><span class=\"code\">salesOrderRepository.save</span><span class=\"desc\">订单头入库</span></li>\n                      <li><span class=\"code\">SalesOrder.createSpecialStorageRoute</span><span class=\"desc\">构建特殊仓储路线</span></li>\n                      <li><span class=\"code\">storageRouteRepository.save</span><span class=\"desc\">特殊仓储路线入库</span></li>\n                      <li><span class=\"code\">SalesOrder.createLine</span><span class=\"desc\">构建订单行（新增/更新/软删）</span></li>\n                      <li><span class=\"code\">salesOrderLineRepository.batchSave</span><span class=\"desc\">订单行批量入库</span></li>\n                      <li><span class=\"code\">salesOrderLineRepository.batchDelByIds</span><span class=\"desc\">软删已移除的订单行</span></li>\n                    </ul>\n                  </div>\n                </details>\n\n                <details class=\"d4 cond\" open>\n                  <summary><span class=\"ind\">▾</span>🔧 条件：<span class=\"code\">erpPaymentType</span> 是否为空</summary>\n                  <div class=\"kids\">\n                    <details class=\"d3\" open>\n                      <summary><span class=\"ind\">▾</span>为空 → 标记 ERROR 分支</summary>\n                      <div class=\"kids\">\n                        <ul class=\"leaves\">\n                          <li><span class=\"code\">salesOrder.updateStatus(ERROR)</span><span class=\"desc\">置错误状态</span></li>\n                          <li><span class=\"code\">salesOrderRepository.updateStatus</span><span class=\"desc\">回写错误状态</span></li>\n                        </ul>\n                      </div>\n                    </details>\n                    <details class=\"d3\" open>\n                      <summary><span class=\"ind\">▾</span>非空 → 推 ERP 分支</summary>\n                      <div class=\"kids\">\n                        <ul class=\"leaves\">\n                          <li><span class=\"code\">erpSalesOrderRepository.saveToErp</span><span class=\"desc\">转换 DTO 并推 ERP 保存</span></li>\n                          <li><span class=\"code\">ErpServiceClient.saveSalesOrder</span><span class=\"desc\">调用 ErpFeignClient.saveSalesOrder</span></li>\n                          <li><span class=\"code\">salesOrderRepository.updateOrderNo</span><span class=\"desc\">回写 ERP 单号</span></li>\n                        </ul>\n                      </div>\n                    </details>\n                  </div>\n                </details>\n\n                <details class=\"d4\" open>\n                  <summary><span class=\"ind\">▾</span><span class=\"code\">ERP 后续动作</span><span class=\"desc\">推 ERP 成功后的附加处理</span></summary>\n                  <div class=\"kids\">\n                    <ul class=\"leaves\">\n                      <li><span class=\"code\">erpSalesOrderRepository.autoShipment（@Async）</span><span class=\"desc\">ERP 自动发运处理</span></li>\n                      <li><span class=\"code\">erpSalesOrderRepository.saveSpecialStorageRouteToErp</span><span class=\"desc\">特殊仓储路线推 ERP</span></li>\n                      <li><span class=\"code\">storageRouteRepository.updateTaxRoute</span><span class=\"desc\">回写税务路线 ID</span></li>\n                    </ul>\n                  </div>\n                </details>\n\n              </div>\n            </details>\n          </div>\n        </details>\n\n        <details class=\"d2 cond\" open>\n          <summary><span class=\"ind\">▾</span>🔧 条件：<span class=\"code\">errors</span> 是否非空</summary>\n          <div class=\"kids\">\n            <details class=\"d3\" open>\n              <summary><span class=\"ind\">▾</span>有错误 → 抛批量异常</summary>\n              <div class=\"kids\">\n                <ul class=\"leaves\">\n                  <li><span class=\"code\">throw BusinessException 批量保存部分失败</span><span class=\"desc\">汇总各条错误抛出</span></li>\n                </ul>\n              </div>\n            </details>\n            <details class=\"d3\" open>\n              <summary><span class=\"ind\">▾</span>无错误 → 异步回查 ERP</summary>\n              <div class=\"kids\">\n                <ul class=\"leaves\">\n                  <li><span class=\"code\">erpSalesOrderRepository.querySalesOrdersFormErpAsync</span><span class=\"desc\">@Async 异步回查 ERP 订单</span></li>\n                </ul>\n              </div>\n            </details>\n          </div>\n        </details>\n\n      </div>\n    </details>\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">外部依赖</span><span class=\"desc\">Feign 客户端调用</span></summary>\n      <div class=\"kids\">\n        <ul class=\"leaves\">\n          <li><span class=\"code\">MasterDataFeignClient</span><span class=\"desc\">主数据：getSalesTaxRateById/ByName、queryAccountNameMap</span></li>\n          <li><span class=\"code\">DeliveryFeignClient</span><span class=\"desc\">履约：fulfillmentListByIds、getFulfillmentOrdersById、getDeliveryOrderDetailById</span></li>\n          <li><span class=\"code\">ErpFeignClient.saveSalesOrder</span><span class=\"desc\">ERP：保存/更新销售订单</span></li>\n          <li><span class=\"code\">ShipFeignClient</span><span class=\"desc\">发货通知服务（关联场景使用）</span></li>\n        </ul>\n      </div>\n    </details>\n\n    <details class=\"d1\" open>\n      <summary><span class=\"ind\">▾</span><span class=\"code\">异步下发（@Async）</span><span class=\"desc\">主流程完成后的异步任务</span></summary>\n      <div class=\"kids\">\n        <ul class=\"leaves\">\n          <li><span class=\"code\">querySalesOrdersFormErpAsync</span><span class=\"desc\">@Async 异步回查 ERP 订单及关联单</span></li>\n          <li><span class=\"code\">syncSoAndRefOrderFormErpAsync</span><span class=\"desc\">异步同步 SO 与关联订单回写</span></li>\n          <li><span class=\"code\">autoShipment</span><span class=\"desc\">@Async ERP 自动发运处理</span></li>\n        </ul>\n      </div>\n    </details>\n\n  </div>\n</details>\n</div>\n\n<script>\n(function(){\n  var root=document.getElementById('mindtree-salesorderssave-001');\n  if(!root) return;\n  function setInd(d){var s=d.querySelector(':scope>summary .ind');if(s){s.textContent=d.hasAttribute('open')?'▾':'▸';}}\n  function refreshAll(){root.querySelectorAll('details').forEach(setInd);}\n  function depthOf(d){var n=0,p=d;while(p&&p!==root){if(p.tagName==='DETAILS')n++;p=p.parentElement;}return n;}\n  window.mmExpandAll=function(b){root.querySelectorAll('details').forEach(function(d){d.setAttribute('open','');});refreshAll();};\n  window.mmCollapseAll=function(b){root.querySelectorAll('details').forEach(function(d){d.removeAttribute('open');});refreshAll();};\n  window.mmExpandTo=function(b,n){root.querySelectorAll('details').forEach(function(d){if(depthOf(d)<=n){d.setAttribute('open','');}else{d.removeAttribute('open');}});refreshAll();};\n  root.addEventListener('toggle',refreshAll,{capture:true});\n  refreshAll();\n})();\n<\/script>\n```",
         "children": []
       }
     ]
@@ -590,12 +703,17 @@
   },
   {
     "name": "逻辑ER图",
-    "content": "# 逻辑 ER 图（业务实体）\n\n> 本图从物理表抽象为业务实体（Entity），不关注字段细节与外键约束，聚焦于**业务概念之间的关系**。\n> 一个业务实体通常对应多张物理表（如\"组件订单\"实体包含主表 + 行项目表 + 附件表 + 审计表）。\n> 颜色：每个业务实体颜色按业务域区分：组件订单（蓝）/ 销售订单（绿）/ 发货通知（橙）/ 主数据（紫）/ 系统支撑（灰）。\n\n## 图例\n\n| 业务域 | 颜色 | 涉及服务 |\n|---|---|---|\n| 组件订单 | 蓝 | oms-deliv-order |\n| 销售订单 | 绿 | oms-sale-order |\n| 发货通知 | 橙 | oms-ship-notice |\n| 主数据 | 紫 | oms-master-data |\n| 系统支撑 | 灰 | 全部服务 |\n\n## 逻辑 ER 图\n\n```mermaid\nerDiagram\n    客户 {\n        客户编码 PK\n        客户名称\n        客户SF标识\n        税类\n        付款条件 FK\n        计费国家\n        收货国家\n        是否有效\n    }\n\n    供应商 {\n        供应商编码 PK\n        供应商名称\n        付款条件 FK\n        是否有效\n    }\n\n    物料 {\n        物料编码 PK\n        物料名称\n        物料类型\n        产品系列\n        规格型号\n        单位\n    }\n\n    仓库 {\n        仓库编码 PK\n        仓库名称\n        国家\n        区域\n    }\n\n    付款条件 {\n        付款条件编码 PK\n        付款条件名称\n        账期天数\n    }\n\n    组件订单 {\n        订单号 PK\n        客户 FK\n        父订单 FK\n        贸易方式\n        状态\n        合同版本\n        币种\n        业务实体\n        销售区域\n        BPM审批状态\n    }\n\n    组件订单行 {\n        行ID PK\n        组件订单 FK\n        物料 FK\n        数量\n        单价\n        含税单价\n        预计交货日期\n    }\n\n    发货申请 {\n        DR号 PK\n        组件订单 FK\n        客户 FK\n        仓库 FK\n        状态\n        申请日期\n    }\n\n    销售订单 {\n        SO号 PK\n        客户 FK\n        父SO号\n        订单日期\n        总额\n        币种\n        状态\n        BPM审批状态\n    }\n\n    销售订单行 {\n        行ID PK\n        销售订单 FK\n        物料 FK\n        数量\n        单价\n    }\n\n    采购订单 {\n        PO号 PK\n        关联SO号\n        供应商 FK\n        订单日期\n        总额\n        状态\n    }\n\n    发货通知单 {\n        通知单号 PK\n        销售订单 FK\n        组件订单 FK\n        客户 FK\n        仓库 FK\n        状态\n        下发WMS状态\n        下发TMS状态\n        发邮件状态\n    }\n\n    发货通知行 {\n        行ID PK\n        发货通知单 FK\n        物料 FK\n        数量\n        已发数量\n        柜号\n    }\n\n    自提单 {\n        自提单号 PK\n        销售订单 FK\n        客户 FK\n        仓库 FK\n        自提日期\n        状态\n    }\n\n    库存预留申请 {\n        申请号 PK\n        仓库 FK\n        物料 FK\n        客户 FK\n        申请类型\n        变更数量\n        状态\n    }\n\n    订单优先级规则 {\n        规则ID PK\n        规则名称\n        优先级因子\n        适用业务域\n        是否启用\n    }\n\n    邮件配置 {\n        配置ID PK\n        员工编码\n        业务类型\n        收件人\n        抄送\n    }\n\n    客户 ||--o{ 组件订单 : 下达\n    客户 ||--o{ 销售订单 : 下达\n    客户 ||--o{ 发货通知单 : 收件方\n    客户 ||--o{ 自提单 : 提货方\n    供应商 ||--o{ 采购订单 : 供货\n    物料 ||--o{ 组件订单行 : \"组成\"\n    物料 ||--o{ 销售订单行 : \"组成\"\n    物料 ||--o{ 发货通知行 : \"组成\"\n    仓库 ||--o{ 发货申请 : \"发出\"\n    仓库 ||--o{ 发货通知单 : \"发出\"\n    仓库 ||--o{ 自提单 : \"自提\"\n    付款条件 ||--o{ 客户 : \"约定\"\n    付款条件 ||--o{ 供应商 : \"约定\"\n    组件订单 ||--o{ 组件订单行 : \"包含\"\n    组件订单 ||--o{ 发货申请 : \"拆分\"\n    组件订单 ||--o{ 发货通知单 : \"驱动\"\n    销售订单 ||--o{ 销售订单行 : \"包含\"\n    销售订单 ||--o{ 采购订单 : \"触发\"\n    销售订单 ||--o{ 发货通知单 : \"驱动\"\n    销售订单 ||--o{ 自提单 : \"拆分\"\n    发货通知单 ||--o{ 发货通知行 : \"包含\"\n```\n\n## 业务实体—物理表对照\n\n| 业务实体 | 物理表（所属服务） |\n|---|---|\n| **客户** | `customer`, `customer_address`（oms-master-data） |\n| **供应商** | `vendor`（oms-master-data） |\n| **物料** | `material`, `material_category`（oms-master-data） |\n| **仓库** | `warehouse`（oms-master-data） |\n| **付款条件** | `payment_terms`（oms-master-data） |\n| **组件订单** | `delivery_order`, `delivery_order_line`, `delivery_order_attachment`, `delivery_order_audit`（oms-deliv-order） |\n| **发货申请** | `fulfillment_order`, `fulfillment_order_line`（oms-deliv-order） |\n| **销售订单** | `sales_order`, `sales_order_line`, `sales_order_attachment`（oms-sale-order） |\n| **采购订单** | `purchase_order`, `purchase_order_line`（oms-sale-order） |\n| **发货通知单** | `shipment_notice`, `shipment_notice_line`, `shipment_notice_cabinet`（oms-ship-notice） |\n| **自提单** | `pickup_order`, `pickup_order_line`（oms-ship-notice） |\n| **库存预留申请** | `inventory_reserved_change_apply`, `inventory_reserved_change_apply_line`（oms-ship-notice） |\n| **订单优先级规则** | `order_priority`, `order_priority_factor`（oms-deliv-order） |\n| **邮件配置** | `employee_mail_cfg`（oms-master-data） |\n\n## 核心业务关系\n\n| 关系 | 业务含义 | 关键操作 |\n|---|---|---|\n| 客户 → 组件订单 | 客户下达订单 | `DeliveryOrderController.save()` |\n| 组件订单 → 发货申请 | 组件订单拆分为发货申请 | `FulfillmentOrderController.createFromDO()` |\n| 组件订单 → 发货通知单 | 组件订单驱动发货通知 | `ShipmentNoticeController.createFromDO()` |\n| 销售订单 → 发货通知单 | 销售订单驱动发货通知 | `ShipmentNoticeController.createFromSO()` |\n| 销售订单 → 采购订单 | 销售订单触发关联采购 | `OrderRelatedTransactionsController.generateInternalPurchaseOrder()` |\n| 发货通知单 → WMS | 发货通知下发到 WMS | `ShipmentNoticeController.issueWms()` |\n| 发货通知单 → TMS | 发货通知下发到 TMS | `ShipmentNoticeController.issueTms()` |",
+    "content": "# 逻辑 ER 图（业务实体）\n\n> 本图从物理表抽象为业务实体（Entity），不关注字段细节与外键约束，聚焦于**业务概念之间的关系**。\n> 一个业务实体通常对应多张物理表（如\"组件订单\"实体包含主表 + 行项目表 + 附件表 + 审计表）。\n> 颜色：每个业务实体颜色按业务域区分：组件订单（蓝）/ 销售订单（绿）/ 发货通知（橙）/ 主数据（紫）/ 系统支撑（灰）。\n> [物理ER图](./物理ER图.md)\n\n## 图例\n\n| 业务域 | 颜色 | 涉及服务 |\n|---|---|---|\n| 组件订单 | 蓝 | oms-deliv-order |\n| 销售订单 | 绿 | oms-sale-order |\n| 发货通知 | 橙 | oms-ship-notice |\n| 主数据 | 紫 | oms-master-data |\n| 系统支撑 | 灰 | 全部服务 |\n\n## 逻辑 ER 图\n\n```mermaid\nerDiagram\n    客户 {\n        客户编码 PK\n        客户名称\n        客户SF标识\n        税类\n        付款条件 FK\n        计费国家\n        收货国家\n        是否有效\n    }\n\n    供应商 {\n        供应商编码 PK\n        供应商名称\n        付款条件 FK\n        是否有效\n    }\n\n    物料 {\n        物料编码 PK\n        物料名称\n        物料类型\n        产品系列\n        规格型号\n        单位\n    }\n\n    仓库 {\n        仓库编码 PK\n        仓库名称\n        国家\n        区域\n    }\n\n    付款条件 {\n        付款条件编码 PK\n        付款条件名称\n        账期天数\n    }\n\n    组件订单 {\n        订单号 PK\n        客户 FK\n        父订单 FK\n        贸易方式\n        状态\n        合同版本\n        币种\n        业务实体\n        销售区域\n        BPM审批状态\n    }\n\n    组件订单行 {\n        行ID PK\n        组件订单 FK\n        物料 FK\n        数量\n        单价\n        含税单价\n        预计交货日期\n    }\n\n    发货申请 {\n        DR号 PK\n        组件订单 FK\n        客户 FK\n        仓库 FK\n        状态\n        申请日期\n    }\n\n    销售订单 {\n        SO号 PK\n        客户 FK\n        父SO号\n        订单日期\n        总额\n        币种\n        状态\n        BPM审批状态\n    }\n\n    销售订单行 {\n        行ID PK\n        销售订单 FK\n        物料 FK\n        数量\n        单价\n    }\n\n    采购订单 {\n        PO号 PK\n        关联SO号\n        供应商 FK\n        订单日期\n        总额\n        状态\n    }\n\n    发货通知单 {\n        通知单号 PK\n        销售订单 FK\n        组件订单 FK\n        客户 FK\n        仓库 FK\n        状态\n        下发WMS状态\n        下发TMS状态\n        发邮件状态\n    }\n\n    发货通知行 {\n        行ID PK\n        发货通知单 FK\n        物料 FK\n        数量\n        已发数量\n        柜号\n    }\n\n    自提单 {\n        自提单号 PK\n        销售订单 FK\n        客户 FK\n        仓库 FK\n        自提日期\n        状态\n    }\n\n    库存预留申请 {\n        申请号 PK\n        仓库 FK\n        物料 FK\n        客户 FK\n        申请类型\n        变更数量\n        状态\n    }\n\n    订单优先级规则 {\n        规则ID PK\n        规则名称\n        优先级因子\n        适用业务域\n        是否启用\n    }\n\n    邮件配置 {\n        配置ID PK\n        员工编码\n        业务类型\n        收件人\n        抄送\n    }\n\n    客户 ||--o{ 组件订单 : 下达\n    客户 ||--o{ 销售订单 : 下达\n    客户 ||--o{ 发货通知单 : 收件方\n    客户 ||--o{ 自提单 : 提货方\n    供应商 ||--o{ 采购订单 : 供货\n    物料 ||--o{ 组件订单行 : \"组成\"\n    物料 ||--o{ 销售订单行 : \"组成\"\n    物料 ||--o{ 发货通知行 : \"组成\"\n    仓库 ||--o{ 发货申请 : \"发出\"\n    仓库 ||--o{ 发货通知单 : \"发出\"\n    仓库 ||--o{ 自提单 : \"自提\"\n    付款条件 ||--o{ 客户 : \"约定\"\n    付款条件 ||--o{ 供应商 : \"约定\"\n    组件订单 ||--o{ 组件订单行 : \"包含\"\n    组件订单 ||--o{ 发货申请 : \"拆分\"\n    组件订单 ||--o{ 发货通知单 : \"驱动\"\n    销售订单 ||--o{ 销售订单行 : \"包含\"\n    销售订单 ||--o{ 采购订单 : \"触发\"\n    销售订单 ||--o{ 发货通知单 : \"驱动\"\n    销售订单 ||--o{ 自提单 : \"拆分\"\n    发货通知单 ||--o{ 发货通知行 : \"包含\"\n```\n\n## 业务实体—物理表对照\n\n| 业务实体 | 物理表（所属服务） |\n|---|---|\n| **客户** | `customer`, `customer_address`（oms-master-data） |\n| **供应商** | `vendor`（oms-master-data） |\n| **物料** | `material`, `material_category`（oms-master-data） |\n| **仓库** | `warehouse`（oms-master-data） |\n| **付款条件** | `payment_terms`（oms-master-data） |\n| **组件订单** | `delivery_order`, `delivery_order_line`, `delivery_order_attachment`, `delivery_order_audit`（oms-deliv-order） |\n| **发货申请** | `fulfillment_order`, `fulfillment_order_line`（oms-deliv-order） |\n| **销售订单** | `sales_order`, `sales_order_line`, `sales_order_attachment`（oms-sale-order） |\n| **采购订单** | `purchase_order`, `purchase_order_line`（oms-sale-order） |\n| **发货通知单** | `shipment_notice`, `shipment_notice_line`, `shipment_notice_cabinet`（oms-ship-notice） |\n| **自提单** | `pickup_order`, `pickup_order_line`（oms-ship-notice） |\n| **库存预留申请** | `inventory_reserved_change_apply`, `inventory_reserved_change_apply_line`（oms-ship-notice） |\n| **订单优先级规则** | `order_priority`, `order_priority_factor`（oms-deliv-order） |\n| **邮件配置** | `employee_mail_cfg`（oms-master-data） |\n\n## 核心业务关系\n\n| 关系 | 业务含义 | 关键操作 |\n|---|---|---|\n| 客户 → 组件订单 | 客户下达订单 | `DeliveryOrderController.save()` |\n| 组件订单 → 发货申请 | 组件订单拆分为发货申请 | `FulfillmentOrderController.createFromDO()` |\n| 组件订单 → 发货通知单 | 组件订单驱动发货通知 | `ShipmentNoticeController.createFromDO()` |\n| 销售订单 → 发货通知单 | 销售订单驱动发货通知 | `ShipmentNoticeController.createFromSO()` |\n| 销售订单 → 采购订单 | 销售订单触发关联采购 | `OrderRelatedTransactionsController.generateInternalPurchaseOrder()` |\n| 发货通知单 → WMS | 发货通知下发到 WMS | `ShipmentNoticeController.issueWms()` |\n| 发货通知单 → TMS | 发货通知下发到 TMS | `ShipmentNoticeController.issueTms()` |",
     "children": []
   },
   {
     "name": "物理ER图",
     "content": "# 物理 ER 图（核心表）\n\n> 数据源：TrinaSolar OMS 微服务项目（MySQL 8.0 / InnoDB / utf8mb4，Flyway 迁移脚本）。\n> 本系统所有表均**未定义物理外键约束**（FOREIGN KEY），表间关系为**逻辑关联**（通过 `xxx_id` / `xxx_no` 字段维护），图中的 FK 标注含义为**逻辑外键字段**。\n> Mermaid erDiagram 语法仅支持 PK/FK/UK 三种键标记；非空（NN）、自增（AI）等约束请见下方的「表结构说明」表。\n> 本图仅展示跨域核心实体（约 15 张），完整表数 127（交货订单 44 / 主数据 41 / 销售订单 17 / 发运通知 25）。\n\n## 图例\n\n- **PK**：主键\n- **FK**：逻辑外键（应用层维护）\n- **UK**：唯一（UNIQUE）\n\n## 物理 ER 图（核心表）\n\n```mermaid\nerDiagram\n    delivery_order {\n        id BIGINT PK\n        order_no VARCHAR(50) UK\n        parent_order_id BIGINT FK\n        parent_order_no VARCHAR(50)\n        order_name VARCHAR(256)\n        customer_code VARCHAR(50) FK\n        customer_name VARCHAR(200)\n        trade_mode VARCHAR(30)\n        status VARCHAR(30)\n        contract_version VARCHAR(100)\n        total_volums_mw DECIMAL\n        total_amount DECIMAL\n        currency_code VARCHAR(10)\n        ou_code VARCHAR(30)\n        sales_region VARCHAR(200)\n        sales_channel VARCHAR(50)\n        sales_rep_id VARCHAR(30)\n        bpm_approval_status VARCHAR(50)\n        bpm_process_instance_id VARCHAR(256)\n        remark TEXT\n        order_start_date DATETIME\n        created_by VARCHAR(50)\n        created_at DATETIME\n        updated_by VARCHAR(50)\n        updated_at DATETIME\n        is_del BOOL\n        version INT\n    }\n\n    delivery_order_line {\n        id BIGINT PK\n        delivery_order_id BIGINT FK\n        order_no VARCHAR(50) FK\n        product_id VARCHAR(30) FK\n        product_name VARCHAR(50)\n        product_version VARCHAR(50)\n        product_specifications VARCHAR(30)\n        price DECIMAL\n        price_with_vat DECIMAL\n        piece_quantity INT\n        expected_delivery_date DATETIME\n        mm_cable_length DECIMAL\n        m_cable_length DECIMAL\n        installation VARCHAR(100)\n        created_at DATETIME\n        is_del BOOLEAN\n    }\n\n    fulfillment_order {\n        id BIGINT PK\n        dr_no VARCHAR(50) UK\n        delivery_order_id BIGINT FK\n        delivery_order_no VARCHAR(50) FK\n        customer_code VARCHAR(50) FK\n        warehouse_code VARCHAR(30) FK\n        status VARCHAR(30)\n        request_date DATETIME\n        created_by VARCHAR(50)\n        created_at DATETIME\n        updated_at DATETIME\n        is_del BOOL\n    }\n\n    sales_order {\n        id BIGINT PK\n        so_no VARCHAR(50) UK\n        parent_so_no VARCHAR(50)\n        customer_code VARCHAR(50) FK\n        customer_name VARCHAR(200)\n        order_date DATETIME\n        total_amount DECIMAL\n        currency_code VARCHAR(10)\n        status VARCHAR(30)\n        bpm_approval_status VARCHAR(50)\n        bpm_process_instance_id VARCHAR(256)\n        contract_version VARCHAR(100)\n        sales_rep_id VARCHAR(30)\n        created_at DATETIME\n        updated_at DATETIME\n        is_del BOOL\n        version INT\n    }\n\n    sales_order_line {\n        id BIGINT PK\n        sales_order_id BIGINT FK\n        so_no VARCHAR(50) FK\n        product_id VARCHAR(30) FK\n        product_name VARCHAR(50)\n        piece_quantity INT\n        unit_price DECIMAL\n        total_amount DECIMAL\n        expected_delivery_date DATETIME\n        is_del BOOLEAN\n    }\n\n    purchase_order {\n        id BIGINT PK\n        po_no VARCHAR(50) UK\n        related_so_no VARCHAR(50)\n        vendor_code VARCHAR(50) FK\n        vendor_name VARCHAR(200)\n        order_date DATETIME\n        total_amount DECIMAL\n        currency_code VARCHAR(10)\n        status VARCHAR(30)\n        created_at DATETIME\n        is_del BOOLEAN\n    }\n\n    shipment_notice {\n        id BIGINT PK\n        notice_no VARCHAR(50) UK\n        sales_order_no VARCHAR(50) FK\n        delivery_order_no VARCHAR(50) FK\n        customer_code VARCHAR(50) FK\n        warehouse_code VARCHAR(30) FK\n        status VARCHAR(30)\n        issue_wms_status VARCHAR(30)\n        issue_tms_status VARCHAR(30)\n        send_mail_status VARCHAR(30)\n        issue_date DATETIME\n        carrier VARCHAR(100)\n        tracking_no VARCHAR(100)\n        created_by VARCHAR(50)\n        created_at DATETIME\n        updated_at DATETIME\n        is_del BOOL\n    }\n\n    shipment_notice_line {\n        id BIGINT PK\n        shipment_notice_id BIGINT FK\n        notice_no VARCHAR(50) FK\n        product_id VARCHAR(30) FK\n        piece_quantity INT\n        shipped_quantity INT\n        cabinet_no VARCHAR(50)\n        created_at DATETIME\n    }\n\n    inventory_reserved_change_apply {\n        id BIGINT PK\n        apply_no VARCHAR(50) UK\n        warehouse_code VARCHAR(30) FK\n        product_id VARCHAR(30) FK\n        customer_code VARCHAR(50) FK\n        apply_type VARCHAR(30)\n        quantity_change INT\n        status VARCHAR(30)\n        approved_by VARCHAR(50)\n        approved_at DATETIME\n        created_at DATETIME\n        is_del BOOL\n    }\n\n    pickup_order {\n        id BIGINT PK\n        pickup_no VARCHAR(50) UK\n        sales_order_no VARCHAR(50) FK\n        customer_code VARCHAR(50) FK\n        warehouse_code VARCHAR(30) FK\n        pickup_date DATETIME\n        status VARCHAR(30)\n        created_at DATETIME\n        is_del BOOL\n    }\n\n    customer {\n        id BIGINT PK\n        customer_code VARCHAR(50) UK\n        customer_name VARCHAR(200)\n        customer_sf_id VARCHAR(50)\n        tax_type VARCHAR(50)\n        payment_term_id VARCHAR(50) FK\n        bill_to_country_code VARCHAR(30)\n        ship_to_country_code VARCHAR(30)\n        is_active BOOL\n        created_at DATETIME\n    }\n\n    vendor {\n        id BIGINT PK\n        vendor_code VARCHAR(50) UK\n        vendor_name VARCHAR(200)\n        payment_term_id VARCHAR(50) FK\n        is_active BOOL\n        created_at DATETIME\n    }\n\n    material {\n        id BIGINT PK\n        product_id VARCHAR(30) UK\n        product_name VARCHAR(50)\n        product_category VARCHAR(30)\n        product_version VARCHAR(50)\n        product_specifications VARCHAR(30)\n        unit VARCHAR(30)\n        is_active BOOL\n        created_at DATETIME\n    }\n\n    warehouse {\n        id BIGINT PK\n        warehouse_code VARCHAR(30) UK\n        warehouse_name VARCHAR(100)\n        country_code VARCHAR(30)\n        region VARCHAR(100)\n        is_active BOOL\n        created_at DATETIME\n    }\n\n    payment_terms {\n        id BIGINT PK\n        payment_term_id VARCHAR(50) UK\n        payment_term_name VARCHAR(100)\n        days INT\n        is_active BOOL\n    }\n\n    delivery_order ||--o{ delivery_order_line : \"1:N\"\n    delivery_order ||--o{ fulfillment_order : \"1:N\"\n    sales_order ||--o{ sales_order_line : \"1:N\"\n    sales_order ||--o{ shipment_notice : \"1:N\"\n    shipment_notice ||--o{ shipment_notice_line : \"1:N\"\n    sales_order ||--o{ pickup_order : \"1:N\"\n    customer ||--o{ delivery_order : \"1:N\"\n    customer ||--o{ sales_order : \"1:N\"\n    customer ||--o{ shipment_notice : \"1:N\"\n    customer ||--o{ inventory_reserved_change_apply : \"1:N\"\n    vendor ||--o{ purchase_order : \"1:N\"\n    material ||--o{ delivery_order_line : \"1:N\"\n    material ||--o{ sales_order_line : \"1:N\"\n    material ||--o{ shipment_notice_line : \"1:N\"\n    warehouse ||--o{ fulfillment_order : \"1:N\"\n    warehouse ||--o{ shipment_notice : \"1:N\"\n    warehouse ||--o{ pickup_order : \"1:N\"\n    payment_terms ||--o{ customer : \"1:N\"\n    payment_terms ||--o{ vendor : \"1:N\"\n```\n\n## 表结构说明\n\n| 表名 | 所属服务 | 物理主键 | 逻辑外键示例 | 备注 |\n|---|---|---|---|---|\n| `delivery_order` | oms-deliv-order | `id` BIGINT | `parent_order_id`, `customer_code`, `sales_rep_id` | 组件订单主表 |\n| `delivery_order_line` | oms-deliv-order | `id` BIGINT | `delivery_order_id`, `product_id` | 组件订单行项目 |\n| `fulfillment_order` | oms-deliv-order | `id` BIGINT | `delivery_order_id`, `warehouse_code` | 发货申请 DR |\n| `sales_order` | oms-sale-order | `id` BIGINT | `customer_code`, `parent_so_no` | 销售订单 SO 主表 |\n| `sales_order_line` | oms-sale-order | `id` BIGINT | `sales_order_id`, `product_id` | 销售订单行 |\n| `purchase_order` | oms-sale-order | `id` BIGINT | `vendor_code`, `related_so_no` | 采购订单 PO |\n| `shipment_notice` | oms-ship-notice | `id` BIGINT | `sales_order_no`, `delivery_order_no` | 发货通知单 |\n| `shipment_notice_line` | oms-ship-notice | `id` BIGINT | `shipment_notice_id`, `product_id` | 发货通知行 |\n| `inventory_reserved_change_apply` | oms-ship-notice | `id` BIGINT | `product_id`, `warehouse_code` | 库存预留变更申请 |\n| `pickup_order` | oms-ship-notice | `id` BIGINT | `sales_order_no`, `warehouse_code` | 自提单 |\n| `customer` | oms-master-data | `id` BIGINT | `payment_term_id` | 客户主数据 |\n| `vendor` | oms-master-data | `id` BIGINT | `payment_term_id` | 供应商主数据 |\n| `material` | oms-master-data | `id` BIGINT | — | 物料主数据 |\n| `warehouse` | oms-master-data | `id` BIGINT | — | 仓库主数据 |\n| `payment_terms` | oms-master-data | `id` BIGINT | — | 付款条件 |\n\n## 物理特性\n\n- **存储引擎**：InnoDB\n- **字符集**：`utf8mb4` / `utf8mb4_unicode_ci`\n- **连接池**：HikariCP\n- **迁移工具**：Flyway\n- **逻辑删除**：所有业务表 `is_del BOOL` 字段（0 = 有效，1 = 已删除）\n- **乐观锁**：核心单据表 `version INT` 字段\n- **审计字段**：所有表 `created_by` / `created_at` / `updated_by` / `updated_at`",
+    "children": []
+  },
+  {
+    "name": "empty",
+    "content": "",
     "children": []
   }
 ]; // injected by build.js
@@ -603,6 +721,12 @@
 
       // panzoom instances, disposed on every menu change to prevent listener leak
       const panzoomInstances = [];
+
+      // 当前渲染文档的树路径（如 "test/测试HTML"），供 markdown 内部链接改写时
+      // 解析相对路径。在 loadDoc 里 marked.parse 之前赋值。
+      let currentPath = "";
+      // 所有节点路径集合（annotatePaths 填充），供链接改写 O(1) 判断目标是否在树里。
+      let nodePaths = new Set();
 
       // -------- marked@4: intercept mermaid & plantuml fenced blocks --------
       // marked@4 signature is positional: (code, lang, escaped). v15+ uses a token
@@ -641,6 +765,28 @@
             );
           }
           return orig(code, lang);
+        };
+
+        // markdown 内部链接改写：相对链接若指向 MENU 中某节点，把 href 换成
+        // "#<path>" 走 hash 路由，而不是跳到不存在的 .md 文件。绝对 URL / 锚点 /
+        // 树外目标保持原样。currentPath 由 loadDoc 在 parse 前赋值。
+        const origLink = r.link.bind(r);
+        r.link = function (href, title, text) {
+          const rewritten = rewriteLinkHref(href);
+          if (rewritten) return origLink(rewritten, title, text);
+          return origLink(href, title, text);
+        };
+
+        // 本地图片：markdown 里写 ./x.png / x.png / ../sub/y.png，渲染后 <img src>
+        // 相对 docs/index.html 所在目录解析（即 docs/）。但当前文档在子目录时，
+        // markdown 作者通常按"相对当前 .md"写路径——这里按 currentPath 所在目录
+        // 解析成相对 docs/ 的路径，让 <img> 不论从哪层子菜单打开都指向同一文件。
+        // 绝对 URL / data: 不动。
+        const origImage = r.image.bind(r);
+        r.image = function (href, title, text) {
+          const resolved = resolveAssetHref(href);
+          if (resolved) return origImage(resolved, title, text);
+          return origImage(href, title, text);
         };
         return r;
       }
@@ -684,16 +830,26 @@
         for (const node of MENU) {
           ul.appendChild(buildMenuNode(node));
         }
+        // 占位元素：搜索无结果时显示；renderMenu 每次都重建 ul，在末尾追加一份即可
+        const noResults = document.createElement("li");
+        noResults.className = "no-results";
+        noResults.textContent = "无匹配项";
+        ul.appendChild(noResults);
       }
 
-      function buildMenuNode(node) {
+      function buildMenuNode(node, depth = 0) {
         const li = document.createElement("li");
+        // 深度写入 CSS 变量，供 .menu li a / .menu .menu-group 的
+        // padding-left: calc(20px + var(--depth) * step) 做递进缩进。
+        li.style.setProperty("--depth", String(depth));
         if (isLeaf(node)) {
           const a = document.createElement("a");
-          a.href = "#" + encodeURIComponent(node.name);
+          const segs = node.path.split("/");
+          a.href = "#" + segs.map(encodeURIComponent).join("/");
           a.textContent = node.name;
           a.title = node.name; // 省略后 hover 展示全文
-          a.dataset.name = node.name;
+          a.dataset.path = node.path; // active 高亮按完整路径匹配
+          a.dataset.name = node.name; // 搜索过滤仍按名匹配
           li.appendChild(a);
         } else {
           // 分组节点：button 化的标题，点击切换 .collapsed
@@ -719,7 +875,7 @@
           const sub = document.createElement("ul");
           sub.className = "submenu";
           for (const child of node.children) {
-            sub.appendChild(buildMenuNode(child));
+            sub.appendChild(buildMenuNode(child, depth + 1));
           }
           li.appendChild(sub);
         }
@@ -727,19 +883,110 @@
       }
 
       function isLeaf(node) {
-        return !node.children || node.children.length === 0;
+        return (!node.children || node.children.length === 0) && !!node.content;
       }
 
-      // 在树里按 name 找节点（DFS）。hash 路由只携带 name，所以这里是按名定位的唯一入口。
-      function findNode(nodes, name) {
+      // 在树里按路径段找节点。hash 路由携带完整路径（如 "test/测试HTML"），
+      // 逐段匹配 name，避免同名节点在不同子目录下歧义。
+      function findNodeByPath(nodes, segs) {
+        if (!segs.length) return null;
         for (const node of nodes) {
-          if (node.name === name) return node;
-          if (!isLeaf(node)) {
-            const found = findNode(node.children, name);
-            if (found) return found;
+          if (node.name === segs[0]) {
+            if (segs.length === 1) return node;
+            if (!isLeaf(node))
+              return findNodeByPath(node.children, segs.slice(1));
+            return null;
           }
         }
         return null;
+      }
+
+      // 把 location.hash 解析成路径段数组：#test/测试HTML → ["test","测试HTML"]。
+      // 单段 hash（如 #物理ER图）也兼容，回退成 ["物理ER图"]。
+      function parseHash(hash) {
+        const raw = (hash || "").slice(1);
+        if (!raw) return [];
+        try {
+          return raw.split("/").map(decodeURIComponent);
+        } catch (_) {
+          return [];
+        }
+      }
+
+      // 给整棵树每个节点打上 path（祖先 name 用 / 拼接），并收集到 nodePaths。
+      // 必须在 setupMarked 之前调用——link 改写要用 nodePaths 判断目标是否存在。
+      function annotatePaths(nodes, parent) {
+        const parentSegs = parent || [];
+        for (const n of nodes) {
+          const segs = parentSegs.concat([n.name]);
+          n.path = segs.join("/");
+          nodePaths.add(n.path);
+          if (n.children && n.children.length) annotatePaths(n.children, segs);
+        }
+      }
+
+      // 把 markdown 内部相对链接解析成树路径段。currentPath 是当前文档的路径，
+      // 先取其所在目录，再按 ./ .. 逐段消解；最后一段去掉 .md 后缀。
+      function resolveLinkPath(href, curPath) {
+        const dir = curPath ? curPath.split("/").slice(0, -1) : [];
+        const parts = href.split("/");
+        const stack = dir.slice();
+        for (let i = 0; i < parts.length; i++) {
+          let seg = parts[i];
+          if (i === parts.length - 1) seg = seg.replace(/\.md$/i, "");
+          if (seg === "" || seg === ".") continue;
+          if (seg === "..") {
+            stack.pop();
+            continue;
+          }
+          stack.push(seg);
+        }
+        return stack;
+      }
+
+      // markdown 链接改写：相对链接若解析到树中某节点，返回 "#<path>" 走 hash 路由；
+      // 绝对 URL / 锚点 / 树外目标返回 null（保持原 href）。
+      function rewriteLinkHref(href) {
+        if (!href) return null;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//"))
+          return null;
+        const clean = href.split("#")[0].split("?")[0];
+        if (!clean) return null; // 纯锚点
+        const segs = resolveLinkPath(clean, currentPath);
+        if (!segs.length) return null;
+        if (nodePaths.has(segs.join("/"))) {
+          return "#" + segs.map(encodeURIComponent).join("/");
+        }
+        return null;
+      }
+
+      // 本地图片/资源路径改写：markdown 里按"相对当前 .md"写的路径（如 ./x.png、
+      // ../sub/y.png），解析成相对 docs/ 根的路径，让 <img src> 相对 docs/index.html
+      // 解析时指向正确文件——不论当前文档在树中哪一层。绝对 URL / data: / 锚点
+      // 返回 null（保持原 href）。与 rewriteLinkHref 共用 resolveLinkPath，但不去
+      // .md 后缀（图片名保留扩展名），也不查 nodePaths（图片不在 MENU 树里）。
+      function resolveAssetHref(href) {
+        if (!href) return null;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//"))
+          return null;
+        const clean = href.split("#")[0].split("?")[0];
+        if (!clean) return null;
+        // resolveLinkPath 会对最后一段去 .md 后缀——图片不能去。这里自己走一遍
+        // 同样的目录解析，但保留末段原样。
+        const dir = currentPath ? currentPath.split("/").slice(0, -1) : [];
+        const parts = clean.split("/");
+        const stack = dir.slice();
+        for (let i = 0; i < parts.length; i++) {
+          const seg = parts[i];
+          if (seg === "" || seg === ".") continue;
+          if (seg === "..") {
+            stack.pop();
+            continue;
+          }
+          stack.push(seg);
+        }
+        if (!stack.length) return null;
+        return stack.map(encodeURIComponent).join("/");
       }
 
       // 找不到目标时回退到第一个叶子，保证页面始终有内容显示。
@@ -770,34 +1017,99 @@
         }
       }
 
-      function setActive(name) {
+      // -------- search filter --------
+      // 每次输入都重新渲染菜单（保留当前 doc 的高亮），再按 query 过滤：
+      //   - 叶子：data-name 包含 query（大小写不敏感）→ 可见
+      //   - 分组：自身名包含 OR 任一后代匹配 → 可见且强制展开
+      //   - 全部隐藏时显示 "无匹配项"。
+      // 清空 query 时回到 boot 默认行为：所有分组折叠，再展开当前 doc 的祖先。
+      function applySearch(query) {
+        const q = (query || "").trim().toLowerCase();
+        renderMenu();
+        // renderMenu 抹掉了所有 .active，重新高亮当前 doc（即使它被搜索过滤掉）
+        const segs = parseHash(location.hash);
+        const found = segs.length ? findNodeByPath(MENU, segs) : null;
+        const current = found
+          ? found.path
+          : (findFirstLeaf(MENU) || {}).path || "";
+        if (current) setActive(current);
+
+        const ul = document.getElementById("menu");
+        if (!q) {
+          expandActiveAncestors();
+          ul.classList.remove("has-no-results");
+          return;
+        }
+
+        let anyMatch = false;
+        for (const li of Array.from(ul.children)) {
+          if (filterLi(li, q)) anyMatch = true;
+        }
+        ul.classList.toggle("has-no-results", !anyMatch);
+      }
+
+      // 递归过滤一个 <li>。返回 true 表示自身或后代至少有一项匹配。
+      // no-results <li> 没有 <a>，落到 return false 分支被自然忽略。
+      function filterLi(li, q) {
+        if (li.classList.contains("menu-group-item")) {
+          // 分组：自身名 + 递归后代
+          const btn = li.querySelector(":scope > .menu-group");
+          const nameSpan = btn && btn.querySelector(".menu-group-name");
+          const ownName = nameSpan ? nameSpan.textContent : "";
+          const ownMatches = ownName.toLowerCase().includes(q);
+          // 强制展开，让匹配的后代可见
+          li.classList.remove("collapsed");
+          if (btn) btn.setAttribute("aria-expanded", "true");
+
+          let anyChild = false;
+          const submenu = li.querySelector(":scope > .submenu");
+          if (submenu) {
+            for (const child of Array.from(submenu.children)) {
+              if (filterLi(child, q)) anyChild = true;
+            }
+          }
+
+          const visible = ownMatches || anyChild;
+          li.style.display = visible ? "" : "none";
+          return visible;
+        }
+        // 叶子
+        const a = li.querySelector("a");
+        if (!a) return false;
+        const matches = (a.dataset.name || "").toLowerCase().includes(q);
+        li.style.display = matches ? "" : "none";
+        return matches;
+      }
+
+      function setActive(path) {
         document.querySelectorAll("#menu a").forEach((a) => {
-          a.classList.toggle("active", a.dataset.name === name);
+          a.classList.toggle("active", a.dataset.path === path);
         });
       }
 
       function route() {
-        const raw = decodeURIComponent((location.hash || "").slice(1));
-        const found = raw ? findNode(MENU, raw) : null;
+        const segs = parseHash(location.hash);
+        const found = segs.length ? findNodeByPath(MENU, segs) : null;
         const target = found || findFirstLeaf(MENU);
         if (!target) return;
-        setActive(target.name);
+        setActive(target.path);
         expandActiveAncestors();
-        loadDoc(target.name);
+        loadDoc(target);
       }
 
       // -------- load + render markdown --------
-      // 不再走 fetch：从 MENU 树里按 name 找到节点，直接用 node.content 渲染。
-      // 找不到节点（hash 拼错/失效）→ emptyState；节点存在但 content 为空 → 空态提示。
-      async function loadDoc(name) {
+      // 直接拿节点渲染 node.content。找不到节点（hash 拼错/失效）→ emptyState；
+      // 节点存在但 content 为空（分组节点）→ 空态提示。
+      // currentPath 在 parse 前赋值，供 renderer.link 改写相对链接时解析。
+      async function loadDoc(node) {
         destroyPanzooms();
         const content = document.getElementById("content");
 
-        const node = findNode(MENU, name);
         if (!node) {
-          content.innerHTML = emptyState(name, new Error("菜单中找不到该节点"));
+          content.innerHTML = emptyState("", new Error("菜单中找不到该节点"));
           return;
         }
+        currentPath = node.path || "";
         if (!node.content) {
           content.innerHTML = '<div class="empty"><p>该节点暂无内容</p></div>';
           return;
@@ -817,7 +1129,7 @@
             content.insertBefore(note, content.firstChild);
           } */
         } catch (err) {
-          content.innerHTML = emptyState(name, err);
+          content.innerHTML = emptyState(node.name, err);
         }
       }
 
@@ -1089,10 +1401,28 @@
       // time boot() runs, marked/mermaid/plantumlEncoder/panzoom are guaranteed to
       // be defined globals.
       function boot() {
+        annotatePaths(MENU); // 先给每个节点打 path，setupMarked 的 link 改写要用
         setupMarked();
         initMermaid();
         renderMenu();
-        window.addEventListener("hashchange", route);
+        const search = document.getElementById("search");
+        // IME 组合输入（拼音）期间跳过 input 事件，否则每打一个字母都重新过滤会出现闪烁；
+        // compositionend 时再统一应用一次。
+        search.addEventListener("input", (e) => {
+          if (e.isComposing) return;
+          applySearch(e.target.value);
+        });
+        search.addEventListener("compositionend", (e) => {
+          applySearch(e.target.value);
+        });
+        window.addEventListener("hashchange", () => {
+          // 切到新 doc 时清空搜索：避免列表仍被过滤、看不到当前 doc 的兄弟项
+          if (search.value) {
+            search.value = "";
+            applySearch("");
+          }
+          route();
+        });
         route();
       }
 
